@@ -1,13 +1,13 @@
 # Handoff: record the user's play (Stage 5), after the first PPO run from scratch
 
-Written: 2026-11-27, late evening; last brought up to date 2026-11-28, 23:20. Status: **The
-PPO run from scratch is over and showed no learning. The user's own play is recorded: 17
-fights, 12 wins, 54 minutes of fighting. Behaviour-cloned models have played 8 fights on the
-game. PPO from the copy (`models/ppo-from-clone-2/`) has run 10 h 20 min and learns: 32 of
-333 fights reached the first deathblow, none the second. **A 12-hour continuation of it was
-started on 2026-11-28 at 23:12 local time (game PID 26388); it ends at about 11:12 on
-2026-11-29.** The action set grew from 30 to 90 and the observation changed (gourds, fine
-animation time, new vocabulary). Commits are pushed to `master` regularly.**
+Written: 2026-11-27, late evening; last brought up to date 2026-11-29, 11:20. Status: **PPO
+from the copy of the user's play (`models/ppo-from-clone-2/`) has now run 22 h 20 min in
+three starts and wins: the 12-hour run that ended on 2026-11-29 at 11:12 had 17 victories
+in 340 fights, the first ever on 2026-11-29 at 02:23. Nothing is running. Before it: the
+PPO run from scratch showed no learning; the user's own play is recorded (17 fights, 12
+wins, 54 minutes of fighting); the action set grew from 30 to 90 and the observation
+changed (gourds, fine animation time, new vocabulary). Commits are pushed to `master`
+regularly.**
 
 How this folder works: `current.md` describes the task in progress. When a gate is approved,
 move this file to `done/` (named `YYYY-MM-DD-short-title.md`) and write a new `current.md`.
@@ -314,20 +314,50 @@ user was told.
 - `docs/start-ppo-session.md` (in `.gitignore`, at the user's request) tells the user how
   to start a run on their own.
 
+## Result of the 12-hour run (2026-11-28 23:12 to 2026-11-29 11:12)
+
+Ended on time, in one start: the restart loop never had to act. 340 fights, 290,474 steps
+in fights (526,311 counted by PPO since the copy), 0 invalid steps, every reset worked
+after the first one of the run (longest 54.4 s, after a victory). `after-22h.zip` is the
+model as this run left it.
+
+**17 victories, 110 fights with a first deathblow** (the 10 h 20 min before: 0 and 32 in
+333). In groups of 40 fights:
+
+| Fights | Mean reward | Length | First deathblow | Victories |
+|---|---|---|---|---|
+| 1-40 | +0.37 | 84 s | 7 | 0 |
+| 41-80 | +0.28 | 71 s | 9 | 0 |
+| 81-120 | +0.92 | 94 s | 12 | 2 |
+| 121-160 | +1.11 | 91 s | 13 | 1 |
+| 161-200 | +1.05 | 83 s | 13 | 1 |
+| 201-240 | +1.32 | 84 s | 14 | 7 |
+| 241-280 | +1.45 | 89 s | 16 | 4 |
+| 281-320 | +1.31 | 87 s | 16 | 1 |
+| 321-340 (20) | +1.56 | 86 s | 10 | 1 |
+
+- Reward and first deathblows rose through the whole run (first deathblow: from about 1
+  fight in 5 to 1 in 2 in the last 20). **Victories did not rise steadily**: 7 in fights
+  201-240, then 4, 1, 1. With so few, that can be chance; it is not known.
+- A victory takes 90 to 232 s (median 163 s) and scores +5.1 to +6.1.
+- Mean boss HP left says little now: his HP refills at the first deathblow.
+- The user's condition for changing the reward ("a successful record majority of the
+  time") is not met: 5% of the run, 9% of its last 140 fights.
+- Seen on screen by the user: the first victory. Nobody has watched how it wins.
+
 ## Next step, in order
 
-1. When the 12-hour run ends or stops: summarise it for the user on Discord (fights,
-   length, boss HP left early against late, deathblows, any second deathblow, why it
-   stopped, how many restarts the loop made). Compare with the numbers above.
-   `python.exe logs/scratch/summarise_run.py models/ppo-from-clone-2` (the episode
-   numbers start again at each start of the trainer).
+1. Ask the user what comes next. The agent's proposal: go on training the same model
+   (`docs/start-ppo-session.md` has the command), since reward was still rising at the
+   end; and look at a few fights on screen to see how it wins and how it dies on the
+   second bar.
 2. Look into the walk to the idol (above), and make the trainer write the reset's log
    when a reset fails, so the next failure can be explained.
-3. If PPO made it worse than the copy: go back to `clone-3`, and try a lower learning
-   rate or more recorded fights before anything else.
+3. If a later run makes it worse: go back to `after-22h.zip`.
 4. Still open with the user: the diagonals (added on the agent's call), the button-spam
    penalty, whether more fights should be recorded, and the three ways to shorten
-   training named above.
+   training named above. The restart loop is not in the repo; if the user wants it kept,
+   it belongs in `train.py` or `tools/`.
 5. Find out what the gourd entry looks like at zero charges.
 6. Commit after each finished piece (plan section C).
 
