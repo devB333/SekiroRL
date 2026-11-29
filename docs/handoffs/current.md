@@ -304,6 +304,13 @@ user was told.
   starts close to; not looked into.** A guess, unchecked: from that close every stretch is
   a short push with the slow stick, and the direction read from such a short move is poor.
 - Gourds read 9 at the idol in this session too.
+- **First victory, 2026-11-29 at about 02:23: fight 95 of this start (fight 428 of the
+  folder).** 2,329 steps (233 s), both deathblows, reward +6.068, ending `victory`. The
+  user saw it ("The model just beat him"). It is the first fight the live loop has ended
+  as a victory. **The reset after it worked at the first try in 53.8 s** (usual: 40 s) and
+  fight 96 was played, so the way back from the third phase (stand still, die, respawn,
+  walk to the idol) holds once. Up to then in this start: 96 fights, 20 with a first
+  deathblow, no stop and no restart by the loop.
 - `docs/start-ppo-session.md` (in `.gitignore`, at the user's request) tells the user how
   to start a run on their own.
 
@@ -342,8 +349,8 @@ user was told.
 
 ## Known gaps
 
-- Never seen live by the step loop: a victory, a step-limit ending, the B back-out,
-  the combat art.
+- Never seen live by the step loop: a step-limit ending, the B back-out, the combat art.
+  A victory and the reset after it have been seen once (2026-11-29).
 - The walk to the idol has failed in two game sessions by walking away from its target
   (2026-11-28); three such failures in a row ended a run. Cause not known.
 - The labeller's rules are the agent's own guesses at what matters: a hold of 0.3 s or
