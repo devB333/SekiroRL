@@ -1,11 +1,13 @@
 # Handoff: record the user's play (Stage 5), after the first PPO run from scratch
 
-Written: 2026-11-27, late evening. Status: **The PPO run from scratch is over and showed no
-learning. The user's own play is recorded: 17 fights, 12 wins, 54 minutes of fighting.
-Behaviour-cloned models have played 8 fights on the game. **A PPO run from the copy
-(`models/ppo-from-clone-2/`, 8 hours, game PID 25896) was started on 2026-11-28 at about
-00:30 local time.** The action set grew from 30 to 90 and the observation changed (gourds,
-fine animation time, new vocabulary). Commits are pushed to `master` regularly.**
+Written: 2026-11-27, late evening; last brought up to date 2026-11-28, 23:20. Status: **The
+PPO run from scratch is over and showed no learning. The user's own play is recorded: 17
+fights, 12 wins, 54 minutes of fighting. Behaviour-cloned models have played 8 fights on the
+game. PPO from the copy (`models/ppo-from-clone-2/`) has run 10 h 20 min and learns: 32 of
+333 fights reached the first deathblow, none the second. **A 12-hour continuation of it was
+started on 2026-11-28 at 23:12 local time (game PID 26388); it ends at about 11:12 on
+2026-11-29.** The action set grew from 30 to 90 and the observation changed (gourds, fine
+animation time, new vocabulary). Commits are pushed to `master` regularly.**
 
 How this folder works: `current.md` describes the task in progress. When a gate is approved,
 move this file to `done/` (named `YYYY-MM-DD-short-title.md`) and write a new `current.md`.
@@ -262,20 +264,65 @@ Progress of `ppo-from-clone-2` at 2 hours: mean reward per fight in groups of 17
 45 s to about 100 s; **two fights reached the first deathblow** (rewards +2.09 and +2.00),
 the first the agent has ever landed. The user saw one on screen.
 
+## The 6-hour extension, stopped after 2 h 20 min (2026-11-28, 08:26 to 10:46)
+
+`python.exe -u -m sekirorl.train --pid 25896 --hours 6 --resume
+models/ppo-from-clone-2/last.zip --fine-tune --name ppo-from-clone-2`. Same folder;
+`after-8h.zip` there is the model as the 8-hour run left it.
+
+- 66 fights, 56,211 steps. Mean reward +0.56 (first half +0.46, second half +0.67), mean
+  length 85 s, boss HP left 78% on average, lowest 41%. **14 fights reached the first
+  deathblow, none the second.** So it went on learning at about the earlier pace.
+- **It stopped on three failed resets in a row.** Fight 66 ended as `invalid_reads` (5
+  invalid steps; the only such ending in 333 fights). Then: "walking to the idol: 4.1 m
+  away after 5 stretches, having started 2.3 m away"; "walking to the idol: the player is
+  now 'away' (player animation 600)"; "confirming the rematch in the menu: still 'sitting'
+  after 6 s". **The cause is not known**: the trainer keeps no per-step rows and the
+  reset's own log is not written anywhere. The model was saved (235,217 steps).
+- The agent's session lost its connection while looking at this, so the user found the run
+  dead 45 minutes later ("The 6 hr isn't running") and nothing was summarised for them
+  until the next session.
+
+## The 12-hour run, started 2026-11-28 at 23:12 (game PID 26388, fourth game session)
+
+The user: "I want to start a 12hr ppo session". Same model, same folder, same settings;
+`before-12h.zip` is the model as it was at the start. Started through a shell loop that
+starts the trainer again (same command, hours left) when it stops on a failed reset that
+is not a focus loss, at most five times, 30 s apart:
+
+    python.exe -u -m sekirorl.train --pid 26388 --hours <left> --resume
+    models/ppo-from-clone-2/last.zip --fine-tune --name ppo-from-clone-2
+
+The loop is not in the repo; its output is in `logs/2026-11-28/train-12h-<n>.log`, one
+file per start. The loop is the agent's addition, because of how the extension ended; the
+user was told.
+
+- The first reset of this run failed once in the same way as the morning's: "walking to
+  the idol: 2.4 m away after 7 stretches, having started 0.6 m away". The retry worked
+  (37.9 s) and fight 1 was played. The player had been standing 0.6 m from the walk's
+  target and 2.6 m from the respawn point. **So `WalkTo` can walk away from a target it
+  starts close to; not looked into.** A guess, unchecked: from that close every stretch is
+  a short push with the slow stick, and the direction read from such a short move is poor.
+- Gourds read 9 at the idol in this session too.
+- `docs/start-ppo-session.md` (in `.gitignore`, at the user's request) tells the user how
+  to start a run on their own.
+
 ## Next step, in order
 
-0. **The 6-hour extension the user asked for is running** since about 08:30 local on
-   2026-11-28: `python.exe -u -m sekirorl.train --pid 25896 --hours 6 --resume
-   models/ppo-from-clone-2/last.zip --fine-tune --name ppo-from-clone-2`. Same folder;
-   `after-8h.zip` there is the model as the 8-hour run left it.
-1. When the run ends or stops: summarise it for the user (fights, length, boss HP left
-   early against late, deathblows, why it stopped). Batches 1 to 3 are the baseline.
-2. If PPO made it worse than the copy: go back to `clone-3`, and try a lower learning
+1. When the 12-hour run ends or stops: summarise it for the user on Discord (fights,
+   length, boss HP left early against late, deathblows, any second deathblow, why it
+   stopped, how many restarts the loop made). Compare with the numbers above.
+   `python.exe logs/scratch/summarise_run.py models/ppo-from-clone-2` (the episode
+   numbers start again at each start of the trainer).
+2. Look into the walk to the idol (above), and make the trainer write the reset's log
+   when a reset fails, so the next failure can be explained.
+3. If PPO made it worse than the copy: go back to `clone-3`, and try a lower learning
    rate or more recorded fights before anything else.
-3. Still open with the user: the diagonals (added on the agent's call), the button-spam
-   penalty, whether more fights should be recorded.
-4. Find out what the gourd entry looks like at zero charges.
-5. Commit after each finished piece (plan section C).
+4. Still open with the user: the diagonals (added on the agent's call), the button-spam
+   penalty, whether more fights should be recorded, and the three ways to shorten
+   training named above.
+5. Find out what the gourd entry looks like at zero charges.
+6. Commit after each finished piece (plan section C).
 
 ## How training works (`sekirorl/train.py`)
 
@@ -297,6 +344,8 @@ the first the agent has ever landed. The user saw one on screen.
 
 - Never seen live by the step loop: a victory, a step-limit ending, the B back-out,
   the combat art.
+- The walk to the idol has failed in two game sessions by walking away from its target
+  (2026-11-28); three such failures in a row ended a run. Cause not known.
 - The labeller's rules are the agent's own guesses at what matters: a hold of 0.3 s or
   more is a sprint or a thrust, a stick under 0.35 is "stay", more than 22.5 degrees off
   a direction is flagged. They have not been looked at against real play.
