@@ -55,7 +55,7 @@ Three starts into one folder; `episodes.jsonl` has all of them.
   was 764 steps.
 - `winutil.keep_awake()` held for the 2 hours of the third start.
 - **This model has 30 outputs and cannot be loaded now that there are 50 actions.**
-- Summary script: `python.exe logs/scratch/summarise_run.py models/run-3h`.
+- Summary script: `python.exe tools/summarise_run.py models/run-3h`.
 
 ## What was written after the run
 
@@ -227,7 +227,7 @@ instead of 3e-4, 0.01, 0.2. The agent's numbers, not tuned.
   batches: 17 fights, mean reward -1.12 (from -1.63 to -0.49), mean length 45 s, boss HP
   left 92% on average.** Fights 18 onward are PPO's. Judge it on 15 fights or more at a
   time; 5 fights of this policy can average anywhere from -0.6 to -1.3.
-- Read it with `python.exe logs/scratch/summarise_run.py models/ppo-from-clone-2`.
+- Read it with `python.exe tools/summarise_run.py models/ppo-from-clone-2`.
   `step_<n>.zip` every fifth batch allows going back.
 - If it stops on focus loss, resume with `--resume models/ppo-from-clone-2/last.zip
   --fine-tune --name ppo-from-clone-2` and **no** `--value-warmup` (unless it stopped
