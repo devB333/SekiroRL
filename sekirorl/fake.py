@@ -148,7 +148,10 @@ class FakeRematch:
     that never turns (`camera_deg` is the map direction of stick forward,
     measured from +x towards +z; `mirrored` swaps the side stick right is on;
     with `inertia_s` the player's velocity follows the stick with that time
-    constant, so turns and stops lag); a menu press arriving sooner than `menu_gap_s` after the last one is lost;
+    constant, so turns and stops lag); with `facing_deg` (a map direction like
+    `camera_deg`) the player faces that way, turns to wherever they walk, and
+    the sit press is only taken with the idol within `USE_ANGLE_DEG` of it;
+    a menu press arriving sooner than `menu_gap_s` after the last one is lost;
     the boss hits every `hit_every_s` unless guard is held at that moment; an
     attack press takes `attack_damage` and the boss takes a deathblow when
     that would empty the bar.
@@ -160,6 +163,7 @@ class FakeRematch:
     BOSS_HP, BOSS_POSTURE = 9887, 4083
     WALK_SPEED = 4.6                    # m/s: 2.3 m in the 0.5 s walks that were logged
     USE_RADIUS = 1.0                    # assumed; the real reach of the idol is not known
+    USE_ANGLE_DEG = 90.0                # assumed; only used when the facing is simulated
 
     # phase: (player animation, seconds or None, next phase)
     PHASES = {
@@ -191,7 +195,7 @@ class FakeRematch:
                  first_hit_s=2.3, hit_every_s=3.0, hit_damage=249, attack_damage=340,
                  menu_gap_s=0.2, phase="idle", camera_deg=0.0, mirrored=False,
                  inertia_s=0.0, bars=None, lock_readable=True, lock_stuck_off=False,
-                 lock_drops_s=()):
+                 lock_drops_s=(), facing_deg=None):
         """
         menu: the presses that start the rematch from the idol menu.
         other_menu: presses that start a different fight, where the boss is
@@ -219,6 +223,8 @@ class FakeRematch:
         self._stick_axes = (forward * (1j if mirrored else -1j), forward)
         self.inertia_s = inertia_s
         self._velocity = 0j
+        # Unit direction x + z*1j, or None: the idol is then used from any side.
+        self.facing = None if facing_deg is None else cmath.rect(1.0, math.radians(facing_deg))
         self.t = 0.0
         self.state = NEUTRAL
         self.log = []                   # (time_s, ControlState)
@@ -289,7 +295,8 @@ class FakeRematch:
 
     def _press(self, button):
         if self.phase == "idle":
-            if button == self.sit and _dist(self.pos, self.IDOL) <= self.USE_RADIUS:
+            if (button == self.sit and _dist(self.pos, self.IDOL) <= self.USE_RADIUS
+                    and self._faces_idol()):
                 self._enter("sit_down")
         elif self.phase == "sitting":
             if self.t - self._last_press < self.menu_gap_s:
@@ -375,6 +382,16 @@ class FakeRematch:
         if step:
             self.pos = (self.pos[0] + step.real, self.pos[1], self.pos[2] + step.imag)
             self.path.append((self.pos[0], self.pos[2]))
+            if self.facing is not None:
+                self.facing = step / abs(step)
+
+    def _faces_idol(self):
+        if self.facing is None:
+            return True
+        to_idol = complex(self.IDOL[0] - self.pos[0], self.IDOL[2] - self.pos[2])
+        if not to_idol:
+            return True
+        return abs(math.degrees(cmath.phase(to_idol / self.facing))) <= self.USE_ANGLE_DEG
 
     def advance(self, seconds):
         self.sleep_until(self.t + seconds)

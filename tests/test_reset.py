@@ -352,6 +352,31 @@ class RecoveryTests(unittest.TestCase):
         self.assertGreaterEqual(game.press_count("pad_b"), 2)
         self.assertEqual(game.press_count("pad_x"), 1)
 
+    def test_a_sit_press_that_is_not_taken_is_followed_by_walking_in_again(self):
+        # 2026-11-30: on the walk's point, the press ignored on every try.
+        game, reset = make_genichiro(facing_deg=180.0)  # back to the idol
+        game.pos = (163.43, -29.08, 22.87)
+        reset()
+        self.assertEqual(classify(game.read(), GENICHIRO_REMATCH), FIGHT)
+        self.assertEqual(game.press_count("pad_x"), 2)
+        self.assertTrue(any("walk back to the respawn point" in note for _, note in reset.log))
+        x, z = min(game.path)                           # as far back as the walk went
+        self.assertLess(math.dist((x, z), (161.22, 23.0)), 0.5)
+
+    def test_from_the_respawn_point_the_first_sit_press_is_taken_whatever_the_camera(self):
+        for camera_deg in range(0, 360, 30):
+            with self.subTest(camera_deg=camera_deg):
+                game, reset = make_genichiro(facing_deg=camera_deg + 180.0, camera_deg=camera_deg)
+                reset()
+                self.assertEqual(game.press_count("pad_x"), 1)
+
+    def test_a_sit_press_that_is_never_taken_is_reported_after_the_second_approach(self):
+        game, reset = make_genichiro(sit="pad_y")
+        with self.assertRaisesRegex(ResetFailed, "sitting down at the idol: still 'off_mark'"):
+            reset()
+        self.assertEqual(game.press_count("pad_x"), 2)
+        self.assertEqual(game.state, NEUTRAL)
+
     def test_a_menu_that_will_not_close_is_reported(self):
         game, reset = make_genichiro(phase="sitting")
         game._press = lambda button: None               # the game ignores everything

@@ -1,13 +1,15 @@
 # Handoff: record the user's play (Stage 5), after the first PPO run from scratch
 
-Written: 2026-11-27, late evening; last brought up to date 2026-11-29, 11:20. Status: **PPO
-from the copy of the user's play (`models/ppo-from-clone-2/`) has now run 22 h 20 min in
-three starts and wins: the 12-hour run that ended on 2026-11-29 at 11:12 had 17 victories
-in 340 fights, the first ever on 2026-11-29 at 02:23. Nothing is running. Before it: the
-PPO run from scratch showed no learning; the user's own play is recorded (17 fights, 12
-wins, 54 minutes of fighting); the action set grew from 30 to 90 and the observation
-changed (gourds, fine animation time, new vocabulary). Commits are pushed to `master`
-regularly.**
+Written: 2026-11-27, late evening; last brought up to date 2026-11-30, 14:55. Status: **PPO
+from the copy of the user's play (`models/ppo-from-clone-2/`) has run about 34 h 40 min and
+824,035 steps and wins about three fights in ten (27 of 92 in the last session). A 5-hour
+run started on 2026-11-30 at 14:44 (game PID 7368) and ends about 19:45. The session
+before it stopped at 14:35 because the game ignored the sit press at the idol; the reset
+now walks back and in again when that happens (simulation only, see the section of
+2026-11-30). Before all this: the PPO run from scratch showed no learning; the user's own
+play is recorded (17 fights, 12 wins, 54 minutes of fighting); the action set grew from
+30 to 90 and the observation changed (gourds, fine animation time, new vocabulary).
+Commits are pushed to `master` regularly.**
 
 How this folder works: `current.md` describes the task in progress. When a gate is approved,
 move this file to `done/` (named `YYYY-MM-DD-short-title.md`) and write a new `current.md`.
@@ -345,6 +347,45 @@ model as this run left it.
   time") is not met: 5% of the run, 9% of its last 140 fights.
 - Seen on screen by the user: the first victory. Nobody has watched how it wins.
 
+## Sessions since the 12-hour run, and the stop at the idol on 2026-11-30
+
+All into `models/ppo-from-clone-2/`, read from its `episodes.jsonl`:
+
+| Start | Asked | Fights | Victories | Mean reward | Why it stopped |
+|---|---|---|---|---|---|
+| 2026-11-29 19:17 | 1 h | 28 | 5 | 1.84 | Time is up |
+| 2026-11-30 00:38 | 8 h | 215 | 46 | 2.23 | Time is up |
+| 2026-11-30 11:13 | 8 h | 92 | 27 | 2.59 | Reset failed at 14:35, after 3 h 22 min |
+| 2026-11-30 14:44 | 5 h | running | | | |
+
+**The stop at 14:35.** After the death in fight 92 the reset walked to the idol, pressed
+X, and the player did not sit: `sitting down at the idol: still 'off_mark' after 6 s
+(player animation 0)`, three tries in a row. Five more starts failed the same way or were
+stopped by the user, one of them after a restart of the game (new PID 7368, same save).
+
+- What was read at the time: the player alive and idle at x 163.43, z 22.87, 0.10 m from
+  the walk's point and inside the area where earlier sits happened; the game clock
+  running; no physical controller in any slot; the game window in front; nothing on
+  screen but the player beside the idol, the camera looking straight down.
+- Because the player was already within 0.3 m of the point, every retry walked nothing
+  and pressed X on the same spot. That is why three tries, and a game restart, changed
+  nothing.
+- The user then moved the player 0.39 m from the point. The next start walked in again
+  and X was taken at the first press (reset 22.4 s, fight 1 a victory).
+- **Likely cause, not shown:** the way the player faced. The reader has no facing. The
+  walk normally ends moving towards the idol; a last stretch that corrects an overshoot
+  would leave the player with their back to it.
+
+**What was changed** (`RematchReset._sit`): when the sit press is not taken and the walk
+steers, the reset walks back to the respawn point, walks in again and presses once more
+(`SIT_APPROACHES = 2`), before it reports the failure. The path that has worked on the
+game is unchanged. `FakeRematch` got an optional facing (`facing_deg`) so the tests can
+stand the player on the point with their back to the idol. **This has run in simulation
+only**; the run started at 14:44 loaded the code before the change.
+
+How this session was started: a minimised PowerShell window running the usual command,
+its output also written to `models\ppo-from-clone-2\session-20261130-1444.log` (UTF-16).
+
 ## Next step, in order
 
 1. Ask the user what comes next. The agent's proposal: go on training the same model
@@ -383,6 +424,9 @@ model as this run left it.
   A victory and the reset after it have been seen once (2026-11-29).
 - The walk to the idol has failed in two game sessions by walking away from its target
   (2026-11-28); three such failures in a row ended a run. Cause not known.
+- The sit press at the idol was ignored on 2026-11-30 with the player on the walk's point.
+  The walk back and in again that answers it has not met the game, and the cause (facing)
+  is a guess. The trainer still does not write the reset's log when a reset fails.
 - The labeller's rules are the agent's own guesses at what matters: a hold of 0.3 s or
   more is a sprint or a thrust, a stick under 0.35 is "stay", more than 22.5 degrees off
   a direction is flagged. They have not been looked at against real play.

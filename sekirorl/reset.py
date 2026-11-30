@@ -245,6 +245,7 @@ class RematchReset:
     """
 
     MAX_LEAVES = 3
+    SIT_APPROACHES = 2
 
     def __init__(self, source, controller, clock, script, focus_check=None, poll_s=0.1,
                  death_timeout_s=180.0, respawn_timeout_s=40.0, sit_timeout_s=6.0,
@@ -390,9 +391,10 @@ class RematchReset:
                    f"now {abs(target - here):.2f} m from the mark")
         self._sleep(step.then_s)
 
-    def _wait(self, wanted, timeout_s, stage, each_poll=None, steady_s=0.0):
+    def _wait(self, wanted, timeout_s, stage, each_poll=None, steady_s=0.0, required=True):
         """Poll until the state is one of `wanted` and has been that same
-        state for `steady_s`; return (state, snapshot)."""
+        state for `steady_s`; return (state, snapshot). When the time runs out
+        the reset fails, or without `required` the state it is in is returned."""
         give_up = self.clock.now() + timeout_s
         last, since = None, 0.0
         while True:
@@ -403,6 +405,8 @@ class RematchReset:
             if state in wanted and self.clock.now() - since >= steady_s:
                 return state, snapshot
             if self.clock.now() >= give_up:
+                if not required:
+                    return state, snapshot
                 self._fail(f"{stage}: still '{state}' after {timeout_s:.0f} s "
                            f"(player animation {snapshot.player_anim_id})")
             if each_poll is not None:
@@ -429,6 +433,29 @@ class RematchReset:
                                   steady_s=self.steady_s)
         self._fail(f"leaving the idol menu: still sitting after {tries} presses of "
                    f"{self.script.back}")
+
+    def _sit(self):
+        """Walk to the idol and sit down.
+
+        The game does not take the sit press everywhere near the idol. On
+        2026-11-30 a run stopped with the player 0.1 m from the walk's point
+        and the press ignored, on every try and after a restart of the game;
+        it worked at once when the player was moved 0.4 m away and the walk
+        went in again. The likely reason is the way the player faced, which is
+        not read. So when the press is not taken and the walk steers, the
+        player goes back to the respawn point and walks in once more.
+        """
+        back = (WalkTo((self.script.respawn[0], self.script.respawn[2])),)
+        for approach in range(1, self.SIT_APPROACHES + 1):
+            self._play(self.script.walk + self.script.sit, "walk to the idol and sit")
+            last = approach == self.SIT_APPROACHES or not self.script.steers
+            state, _ = self._wait({SAT}, self.sit_timeout_s, "sitting down at the idol",
+                                  required=last)
+            if state == SAT:
+                return
+            if state not in (IDOL, OFF_MARK):
+                self._fail(f"sitting down at the idol: the player is now '{state}'")
+            self._play(back, "walk back to the respawn point: the sit press was not taken")
 
     def _to_idol(self):
         """Get from a death or a loading screen to the idol. While the player's
@@ -480,8 +507,7 @@ class RematchReset:
                 self._fail(f"standing {distance:.1f} m from the respawn point; the walk to the "
                            f"idol only works from there. Sit at the idol and start again")
             if state in (IDOL, OFF_MARK):
-                self._play(self.script.walk + self.script.sit, "walk to the idol and sit")
-                self._wait({SAT}, self.sit_timeout_s, "sitting down at the idol")
+                self._sit()
             self._play(self.script.menu, "pick the rematch in the idol menu")
             # Still sitting after the inputs means the menu did not take them as
             # written. Once the player is out of the seat, allow for the load.
