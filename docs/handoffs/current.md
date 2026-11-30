@@ -1,9 +1,9 @@
 # Handoff: record the user's play (Stage 5), after the first PPO run from scratch
 
-Written: 2026-11-27, late evening; last brought up to date 2026-11-30, 15:40. Status: **PPO
+Written: 2026-11-27, late evening; last brought up to date 2026-11-30, 15:27. Status: **PPO
 from the copy of the user's play (`models/ppo-from-clone-2/`) has run about 35 h 20 min and
 839,399 steps and wins about three fights in ten. A run of 4.3 hours started on
-2026-11-30 at 15:30 (game PID 7368) and ends about 19:45. Two sessions that day stopped
+2026-11-30 at 15:25 (game PID 7368) and ends about 19:45. Two sessions that day stopped
 (14:35 and 15:23) because the game ignored the sit press at the idol: the player stood
 with their back to it. The reset now walks back and in again when that happens, and did
 so on the game once (see the section of 2026-11-30). Before all this: the PPO run from scratch showed no learning; the user's own
@@ -357,7 +357,7 @@ All into `models/ppo-from-clone-2/`, read from its `episodes.jsonl`:
 | 2026-11-30 00:38 | 8 h | 215 | 46 | 2.23 | Time is up |
 | 2026-11-30 11:13 | 8 h | 92 | 27 | 2.59 | Reset failed at 14:35, after 3 h 22 min |
 | 2026-11-30 14:44 | 5 h | 17 | 3 | 2.21 | Reset failed at 15:23, after 39 min |
-| 2026-11-30 15:30 | 4.3 h | running | | | |
+| 2026-11-30 15:25 | 4.3 h | running | | | |
 
 **The stop at 14:35.** After the death in fight 92 the reset walked to the idol, pressed
 X, and the player did not sit: `sitting down at the idol: still 'off_mark' after 6 s
@@ -386,7 +386,7 @@ steers, the reset walks back to the respawn point, walks in again and presses on
 game is unchanged. `FakeRematch` got an optional facing (`facing_deg`) so the tests can
 stand the player on the point with their back to the idol.
 
-**Seen on the game once:** the run started at 15:30 found the player as the stop at 15:23
+**Seen on the game once:** the run started at 15:25 found the player as the stop at 15:23
 had left them, on the point with their back to the idol. It went into the fight with no
 failed try, so the walk back and the second approach worked. The steps it took were not
 kept: the trainer prints nothing for a reset that succeeds.
@@ -398,7 +398,7 @@ the walk ended.
 
 How these sessions were started: a minimised PowerShell window running the usual command,
 its output also written to `models\ppo-from-clone-2\session-<date>-<time>.log` (UTF-16).
-The Steam window was in front at 15:29; a window that comes in front of the game stops a
+The Steam window was in front at 15:25; a window that comes in front of the game stops a
 run.
 
 ## Next step, in order
