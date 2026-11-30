@@ -261,7 +261,7 @@ def main():
         why = train(model, folder, args.steps, deadline=time.time() + args.hours * 3600,
                     keep_every=args.keep_every, value_warmup=args.value_warmup)
         write({"kind": "end", "time": time.time(), "why": why, "steps": model.num_timesteps,
-               "reset_failures": hook.failures})
+               "reset_failures": hook.failures, "reset_logs": hook.failure_logs})
     except ResetFailed as error:
         print(f"Not started: {error}")
     finally:

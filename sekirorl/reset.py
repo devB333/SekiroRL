@@ -347,6 +347,7 @@ class RematchReset:
         probe_s = step.probe_s
         first = None                    # (stick, direction moved) of the first stretch
         stretches = 0
+        last_move = 0j                  # the last stretch that moved the player, for the log
         while abs(target - here) > step.within_m:
             offset = target - here
             if abs(offset) > start_m + step.stray_m or self.clock.now() >= give_up:
@@ -374,6 +375,7 @@ class RematchReset:
                 probe_s = min(step.max_hold_s, probe_s * 2)     # too short a push to move
                 continue
             speed[size] = abs(moved) / hold_s
+            last_move = moved
             moved /= abs(moved)
             if first is None:
                 first = (stick, moved)
@@ -388,7 +390,9 @@ class RematchReset:
                     self._note("stick right is the other way round on the map; corrected")
             forward = moved / moves(stick, hand)
         self._note(f"walked {start_m:.1f} m in {stretches} stretches, "
-                   f"now {abs(target - here):.2f} m from the mark")
+                   f"now {abs(target - here):.2f} m from the mark at x {here.real:.2f}, "
+                   f"z {here.imag:.2f}; the last stretch moved x {last_move.real:+.2f}, "
+                   f"z {last_move.imag:+.2f}")
         self._sleep(step.then_s)
 
     def _wait(self, wanted, timeout_s, stage, each_poll=None, steady_s=0.0, required=True):
@@ -538,6 +542,7 @@ class RetryingReset:
         self.wait_s = wait_s
         self.out = out
         self.failures = []          # every failure message, for the run's log
+        self.failure_logs = []      # the hook's log of each failed try, in the same order
 
     @property
     def log(self):
@@ -549,6 +554,7 @@ class RetryingReset:
                 return self.hook()
             except ResetFailed as error:
                 self.failures.append(str(error))
+                self.failure_logs.append(list(self.hook.log))
                 if "not in foreground" in str(error) or attempt == self.attempts:
                     raise
                 if self.out is not None:

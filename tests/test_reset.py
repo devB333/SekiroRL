@@ -406,6 +406,10 @@ class RecoveryTests(unittest.TestCase):
             retrying()
         self.assertEqual(len(retrying.failures), 3)
         self.assertEqual(game.state, NEUTRAL)
+        self.assertEqual(len(retrying.failure_logs), 3)     # what each try did, for the run's log
+        for notes in retrying.failure_logs:
+            self.assertTrue(notes[-1][1].startswith("FAILED: "))
+            self.assertTrue(any("the last stretch moved" in note for _, note in notes))
 
     def test_a_window_that_is_not_in_front_is_not_retried(self):
         game = FakeRematch(menu=GENICHIRO_MENU, die="guard")
