@@ -1,12 +1,14 @@
 # Handoff: record the user's play (Stage 5), after the first PPO run from scratch
 
 Written: 2026-11-27, late evening; last brought up to date 2026-12-04. Status: **PPO
-from the copy of the user's play (`models/ppo-from-clone-2/`) has trained about 1.5 million
-steps in 1,708 fights and won 80 of its last 120 (67%). The stops of 2026-11-28, 12-03 and
+from the copy of the user's play (`models/ppo-from-clone-2/`) has trained 1,554,475 steps in
+1,754 fights and won 32 of its last 46 (70%). The stops of 2026-11-28, 12-03 and
 12-04 are explained: Sekiro freezes for about a second whenever a device is added to
 Windows, and Proton VPN retrying a lost connection added one every 7 s. The reset now times
 its inputs at the idol by the game's clock and waits such periods out (see the section of
-2026-12-04). A 2-hour run with that code started on 2026-12-04 at 10:55 (game PID 9984).
+2026-12-04). A 2-hour run with that code ended on time on 2026-12-04 at 12:55 (game PID
+9984) with every reset working at the first try; no freeze happened during it, so the
+freeze handling is tested on the simulation only.
 Before all this: the PPO run from scratch showed no learning; the user's own play is
 recorded (17 fights, 12 wins, 54 minutes of fighting); the action set grew from 30 to 90
 and the observation changed (gourds, fine animation time, new vocabulary). Commits are
@@ -416,7 +418,7 @@ Sessions since 2026-11-30, all into `models/ppo-from-clone-2/`:
 | 2026-12-03 04:22 | 8 h | 174 | 100 | 4.00 | Reset failed at 11:18 (five failed tries from 11:14 on) |
 | 2026-12-04 02:41 | 11 h | 120 | 80 | 4.39 | Reset failed at 07:38 |
 | 2026-12-04 08:48 | 11 h | 0 | | | Reset failed at 08:50, same game process |
-| 2026-12-04 10:55 | 2 h | running | | | |
+| 2026-12-04 10:55 | 2 h | 46 | 32 | 4.50 | Time is up |
 
 **What the logs showed.** Resets took 40.7 s (median, every hour of every session) until
 the minute a run broke. Each break began with a fight ending as `invalid_reads`; no fight
@@ -460,25 +462,30 @@ never seen by the game, which is what the menu and the walk suffered from.
   all 28.
 - `python.exe -m unittest discover -s tests`: 304 passed, none skipped.
 
-**On the game so far (2026-12-04, from 10:55):** the first three resets of the run worked at
-the first try (22.0 s from the idol, 41.2 s after a death, 54.5 s after a victory), with no
-freeze in them. The idol menu took 7.75 s, as written, so the game's progress can be read
-with the menu open. **No freeze has met the new code on the game yet.**
+**The 2-hour run with this code (2026-12-04, 10:55 to 12:55, watched by the agent):** ended
+on time. 46 fights, 48,543 steps, 0 invalid steps, **32 victories and 14 deaths** (16 of 23
+in each half), 39 fights with a first deathblow, mean reward +4.50; a victory took 86 to
+176 s (median 115 s). All 47 resets worked at the first try: 39.9 s after a death and
+53.9 s after a victory (medians), the longest 57.3 s; one needed the second approach to
+the idol. The idol menu took 7.75 s, as written, so the game's progress can be read with
+the menu open. **No freeze happened in these two hours** (no device was added: the System
+log has no `NetBT 4311` in that time), **so the new code has not met a real freeze.**
+`backup-20261204-1055.zip` is the model as it was before the run.
 
 Proton VPN's services were stopped when the run started (the service stopped at 08:52).
 Tailscale was running; no break lines up with it.
 
 ## Next step, in order
 
-1. Report the 2-hour run of 2026-12-04 to the user and ask what comes next. The model won
-   67% of the fights of its last full session; the user's condition for changing the reward
-   was "a successful record majority of the time", then "optimize for speed". Nothing is
-   written for that yet.
+1. Ask the user what comes next (the 2-hour run was reported on Discord). The model has
+   won 57%, 67% and 70% of the fights of its last three sessions; the user's condition for
+   changing the reward was "a successful record majority of the time", then "optimize for
+   speed". Nothing is written for that yet.
 2. The freeze handling has not met a real freeze. To try it: run a few episodes with
    `sekirorl.runner --send --auto-reset` while another process plugs a virtual pad in and
    out every 7 s (a scratch script did this without input on 2026-12-04). Not done during
    a training run: whether a second virtual pad changes which pad the game listens to is
-   not known.
+   not known. Offered to the user on 2026-12-04; not answered yet.
 3. If a later run makes it worse: go back to `after-22h.zip`.
 4. Still open with the user: the diagonals (added on the agent's call), the button-spam
    penalty, whether more fights should be recorded, and the three ways to shorten
