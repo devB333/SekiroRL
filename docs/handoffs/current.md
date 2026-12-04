@@ -1,15 +1,16 @@
 # Handoff: record the user's play (Stage 5), after the first PPO run from scratch
 
-Written: 2026-11-27, late evening; last brought up to date 2026-11-30, 15:27. Status: **PPO
-from the copy of the user's play (`models/ppo-from-clone-2/`) has run about 35 h 20 min and
-839,399 steps and wins about three fights in ten. A run of 4.3 hours started on
-2026-11-30 at 15:25 (game PID 7368) and ends about 19:45. Two sessions that day stopped
-(14:35 and 15:23) because the game ignored the sit press at the idol: the player stood
-with their back to it. The reset now walks back and in again when that happens, and did
-so on the game once (see the section of 2026-11-30). Before all this: the PPO run from scratch showed no learning; the user's own
-play is recorded (17 fights, 12 wins, 54 minutes of fighting); the action set grew from
-30 to 90 and the observation changed (gourds, fine animation time, new vocabulary).
-Commits are pushed to `master` regularly.**
+Written: 2026-11-27, late evening; last brought up to date 2026-12-04. Status: **PPO
+from the copy of the user's play (`models/ppo-from-clone-2/`) has trained about 1.5 million
+steps in 1,708 fights and won 80 of its last 120 (67%). The stops of 2026-11-28, 12-03 and
+12-04 are explained: Sekiro freezes for about a second whenever a device is added to
+Windows, and Proton VPN retrying a lost connection added one every 7 s. The reset now times
+its inputs at the idol by the game's clock and waits such periods out (see the section of
+2026-12-04). A 2-hour run with that code started on 2026-12-04 at 10:55 (game PID 9984).
+Before all this: the PPO run from scratch showed no learning; the user's own play is
+recorded (17 fights, 12 wins, 54 minutes of fighting); the action set grew from 30 to 90
+and the observation changed (gourds, fine animation time, new vocabulary). Commits are
+pushed to `master` regularly.**
 
 How this folder works: `current.md` describes the task in progress. When a gate is approved,
 move this file to `done/` (named `YYYY-MM-DD-short-title.md`) and write a new `current.md`.
@@ -401,15 +402,83 @@ its output also written to `models\ppo-from-clone-2\session-<date>-<time>.log` (
 The Steam window was in front at 15:25; a window that comes in front of the game stops a
 run.
 
+## The stops explained: the game freezes when a device is added (2026-12-04)
+
+The user: "watch if training fails, why did it fail before? Can you fix it?"
+
+Sessions since 2026-11-30, all into `models/ppo-from-clone-2/`:
+
+| Start | Asked | Fights | Victories | Mean reward | Why it stopped |
+|---|---|---|---|---|---|
+| 2026-11-30 15:24 | 4.3 h | 96 | 33 | 3.12 | No `end` row. The log ends at 19:10 on a first failed reset try ("the menu inputs picked something else"); not explained |
+| 2026-12-01 00:21 | 12 h | 291 | 136 | 3.72 | Time is up |
+| 2026-12-01 16:14 | 12 h | 2 | 0 | | No `end` row; not explained |
+| 2026-12-03 04:22 | 8 h | 174 | 100 | 4.00 | Reset failed at 11:18 (five failed tries from 11:14 on) |
+| 2026-12-04 02:41 | 11 h | 120 | 80 | 4.39 | Reset failed at 07:38 |
+| 2026-12-04 08:48 | 11 h | 0 | | | Reset failed at 08:50, same game process |
+| 2026-12-04 10:55 | 2 h | running | | | |
+
+**What the logs showed.** Resets took 40.7 s (median, every hour of every session) until
+the minute a run broke. Each break began with a fight ending as `invalid_reads`; no fight
+in 1,700 has 1 to 4 invalid steps. Then the walk strayed and the menu inputs did not
+confirm, on every try.
+
+**The cause.** The Windows System log has a burst of `NetBT 4311` (a network device being
+created) starting in the same second as each of those fights:
+
+- 2026-11-28 10:44:32 to 11:00 (fight 66 cut at 10:44:33; run stopped 10:46)
+- 2026-12-01 10:46:09 to 10:46:39 (fight 253 cut at 10:46:08; the run went on)
+- 2026-12-03 06:19:39, one event (fight 47 cut at 06:19:39; the run went on)
+- 2026-12-03 11:13:23 to 11:30 (fights 172 to 174 cut after 2 to 4 s; run stopped 11:18)
+- 2026-12-04 07:37:11 to 08:52:34, 667 times (fight 120 cut at 07:37:11; run stopped
+  07:38; the start at 08:48 failed at 08:50)
+
+The device is `SWD\Wintun\{9BEB3451-...}`, network name "ProTUN": Proton VPN's tunnel,
+removed and created again every 7 s while the client tries to reconnect
+(`Kernel-PnP/Configuration` 400/410/420, `NetworkProfile` 10000 "Connecting to ...").
+
+**Measured on the game (PID 9984, reads only, no input):** plugging in a virtual pad
+stopped the frame token and the in-game time for 1.30 s and 0.70 s; unplugging it for
+about 0.1 s. Whether a network device freezes the game for as long as a pad was not
+measured; the cut fights say at least 0.5 s. A press made and released inside a freeze is
+never seen by the game, which is what the menu and the walk suffered from.
+
+**What was changed** (commit `1227efb`):
+
+- `RematchReset._pace`: the walk's stretches, the sit press, the menu presses and the back
+  presses are held and spaced by the game's progress (in-game time, frame token, player
+  position, read every 20 ms). Time the game stood still is waited again and a hold does
+  not end inside a freeze. Without freezes the inputs go out when they did before (a test
+  compares the two). The Die presses keep the plain clock: they repeat until they work.
+- `RematchReset.wait_steady`, used by `RetryingReset`: before a try that follows a failed
+  one, and before the reset that follows an `invalid_reads` ending, wait until the game has
+  run 10 s without a freeze (at most an hour). So a run idles through such a period.
+- `train.py`: every reset's log goes to `models/<run>/resets.jsonl`; a fight's row has
+  `invalid_reasons`; a reset with more than one try, a freeze or a wait prints a line.
+- `FakeRematch(freezes=...)` simulates the freezes. With a 1 s freeze every 7 s the reset
+  by the clock alone fails for more than half the offsets tried; the paced one gets through
+  all 28.
+- `python.exe -m unittest discover -s tests`: 304 passed, none skipped.
+
+**On the game so far (2026-12-04, from 10:55):** the first three resets of the run worked at
+the first try (22.0 s from the idol, 41.2 s after a death, 54.5 s after a victory), with no
+freeze in them. The idol menu took 7.75 s, as written, so the game's progress can be read
+with the menu open. **No freeze has met the new code on the game yet.**
+
+Proton VPN's services were stopped when the run started (the service stopped at 08:52).
+Tailscale was running; no break lines up with it.
+
 ## Next step, in order
 
-1. Ask the user what comes next. The agent's proposal: go on training the same model
-   (`docs/start-ppo-session.md` has the command), since reward was still rising at the
-   end; and look at a few fights on screen to see how it wins and how it dies on the
-   second bar.
-2. Look into the walk to the idol (above). The trainer now writes the reset's log when a
-   reset fails (`reset_logs` in the `end` row); it does not yet say when a reset needed
-   the second approach to the idol.
+1. Report the 2-hour run of 2026-12-04 to the user and ask what comes next. The model won
+   67% of the fights of its last full session; the user's condition for changing the reward
+   was "a successful record majority of the time", then "optimize for speed". Nothing is
+   written for that yet.
+2. The freeze handling has not met a real freeze. To try it: run a few episodes with
+   `sekirorl.runner --send --auto-reset` while another process plugs a virtual pad in and
+   out every 7 s (a scratch script did this without input on 2026-12-04). Not done during
+   a training run: whether a second virtual pad changes which pad the game listens to is
+   not known.
 3. If a later run makes it worse: go back to `after-22h.zip`.
 4. Still open with the user: the diagonals (added on the agent's call), the button-spam
    penalty, whether more fights should be recorded, and the three ways to shorten
@@ -438,8 +507,12 @@ run.
 
 - Never seen live by the step loop: a step-limit ending, the B back-out, the combat art.
   A victory and the reset after it have been seen once (2026-11-29).
-- The walk to the idol has failed in two game sessions by walking away from its target
-  (2026-11-28); three such failures in a row ended a run. Cause not known.
+- The walk to the idol failed by walking away from its target on 2026-11-28 and
+  2026-12-04. Both were inside a burst of Proton VPN retries (game freezes); see the
+  section of 2026-12-04. The one failed first try at the start of the runs of 2026-11-28
+  (23:12) is not explained by this.
+- A fight that meets a freeze of 0.5 s or more is still cut (`invalid_reads`).
+- Any device added to Windows freezes the game, not only the VPN's.
 - The sit press at the idol was ignored twice on 2026-11-30 with the player on the walk's
   point, back to the idol. The walk back and in again that answers it has met the game
   once. Why the walk leaves the player facing away is not known, and a reset that needed
