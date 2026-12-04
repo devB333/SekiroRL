@@ -11,6 +11,18 @@ stage if it does not arrive.
 Every animation ID and the timings in the comments come from the sessions
 logged on 2026-11-25 (four rematch entries, four final deaths, two
 resurrections), all at one idol on one save.
+
+Freezes. Sekiro stands still for about a second whenever a device is added to
+Windows: 1.3 s and 0.7 s when a virtual pad was plugged in on 2026-12-04, and
+0.1 s when it was removed. A VPN client (Proton VPN) that had lost its
+connection added and removed its network device every 7 s for up to 75
+minutes, and every run that met this stopped (2026-11-28, 2026-12-03,
+2026-12-04): a button pressed and released inside a freeze is never seen, so
+menu presses were lost and the walk went astray. The in-game time and the
+frame token stand still in a freeze. So the walk, the sit press and the menu
+presses are timed by the game: time in which the game stood still is waited
+again (`RematchReset._pace`), and a failed try is not repeated before the game
+has run without a freeze for a while (`RematchReset.wait_steady`).
 """
 import cmath
 from dataclasses import dataclass
@@ -242,10 +254,15 @@ class RematchReset:
     the reset fails instead of pressing buttons into another window.
 
     `log` collects (seconds since the call started, message) for the last call.
+    `freezes` counts the freezes of the game seen during the last call.
     """
 
     MAX_LEAVES = 3
     SIT_APPROACHES = 2
+    STALL_S = 0.1           # the game not moving on for this long is a freeze
+    MAX_FREEZE_S = 3.0      # standing still for longer is not a freeze: a loading screen,
+                            # or a state in which the game's clock cannot be read
+    PACE_POLL_S = 0.02
 
     def __init__(self, source, controller, clock, script, focus_check=None, poll_s=0.1,
                  death_timeout_s=180.0, respawn_timeout_s=40.0, sit_timeout_s=6.0,
@@ -265,7 +282,12 @@ class RematchReset:
         self.prompt_retry_s = prompt_retry_s
         self.steady_s = steady_s                    # standing at the idol this long before input
         self.log = []
+        self.freezes = 0
         self._start = 0.0
+        self._marker = None         # what the last read showed of the game's progress
+        self._read_at = 0.0         # when that read was
+        self._ran_at = -1e9         # the last read that showed the game had moved on
+        self._moves = 0             # reads that showed the game had moved on
 
     # -- helpers -----------------------------------------------------------
 
@@ -281,26 +303,114 @@ class RematchReset:
 
     def _look(self):
         snapshot = self.source.read()
+        self._track(snapshot)
         return classify(snapshot, self.script), snapshot
 
-    def _play(self, steps, what):
+    def _track(self, snapshot):
+        """Follow the game's progress through its in-game time, frame token
+        and the player's position. Returns the length of the freeze that this
+        read shows to be over, or 0.0."""
+        now = self.clock.now()
+        marker = ((snapshot.igt_ms, snapshot.frame_token, snapshot.player_pos)
+                  if snapshot.valid else None)
+        stood = 0.0
+        if marker is not None and marker != self._marker:
+            stood = self._read_at - self._ran_at    # reads in a row that showed no progress
+            if not self.STALL_S <= stood <= self.MAX_FREEZE_S:
+                stood = 0.0
+            self._marker, self._ran_at = marker, now
+            self._moves += 1
+        self._read_at = now
+        return stood
+
+    def _standing_still(self):
+        """Seconds the game has shown no progress, as of the last read."""
+        return self._read_at - self._ran_at
+
+    def _pace(self, seconds):
+        """Wait for `seconds` in which the game runs. Time the game spends
+        frozen is waited again, and the wait does not end inside a freeze, so
+        a button held for this long is seen by the game and a pause of this
+        long has passed in the game. Without freezes this is a plain wait.
+
+        Where the game's progress cannot be read (no change for longer than
+        `MAX_FREEZE_S`) the wait is by the clock alone, and it is never longer
+        than `seconds + MAX_FREEZE_S`.
+        """
+        self._track(self.source.read())
+        end = self.clock.now() + seconds
+        limit = end + self.MAX_FREEZE_S
+        seen = self._moves + 2              # the game has to be seen running in the wait itself
+        while True:
+            now = self.clock.now()
+            still = self._standing_still()
+            readable = still <= self.MAX_FREEZE_S
+            frozen = readable and still >= self.STALL_S
+            if now >= limit or (now >= end and not frozen
+                                and (self._moves >= seen or not readable)):
+                return
+            step = now + self.PACE_POLL_S
+            self.clock.sleep_until(min(step, end) if now < end else step)
+            stood = self._track(self.source.read())
+            if stood:
+                self.freezes += 1
+                end = min(limit, end + stood)
+                self._note(f"the game stood still for {stood:.2f} s; waited that much longer")
+
+    def wait_steady(self, steady_s=10.0, patience_s=3600.0, poll_s=0.05, out=None):
+        """Wait until the game has run for `steady_s` without a freeze, for
+        at most `patience_s`. Returns the seconds waited beyond `steady_s`.
+
+        For the time between two tries of a reset: while a device comes and
+        goes in Windows the game freezes every few seconds, and a try made
+        then is likely to fail like the last one.
+        """
+        start = self.clock.now()
+        clean_from, told = start, False
+        self._track(self.source.read())
+        while True:
+            now = self.clock.now()
+            if self.focus_check is not None and not self.focus_check():
+                raise ResetFailed("game window not in foreground while waiting for the game "
+                                  "to run steadily")
+            still = self._standing_still()
+            if still > self.MAX_FREEZE_S:
+                return 0.0                  # no reading of the game's progress here
+            if now - clean_from >= steady_s or now - start >= patience_s:
+                return max(0.0, now - start - steady_s)
+            self.clock.sleep_until(now + poll_s)
+            if self._track(self.source.read()) or self._standing_still() >= self.STALL_S:
+                clean_from = self.clock.now()
+                if not told and out is not None:
+                    told = True
+                    out("The game keeps freezing (is a device being added and removed in "
+                        "Windows, such as a VPN reconnecting?). Waiting until it has run for "
+                        f"{steady_s:.0f} s without a freeze.")
+
+    def _play(self, steps, what, paced=False):
+        """Send the steps of a script. With `paced` the holds and pauses are
+        timed by the game (`_pace`): for the inputs at the idol, where a
+        freeze would lose a press. The inputs around a death keep the plain
+        clock: they are repeated until they work, and whether the game's
+        progress can be read on the death screen is not known."""
         self._note(what)
+        sleep = self._pace if paced else self._sleep
         for step in steps:
             if self.focus_check is not None and not self.focus_check():
                 self.controller.neutral()
                 self._fail(f"game window not in foreground while trying to {what}")
             if isinstance(step, Press):
                 self.controller.apply(ControlState(buttons=frozenset({step.button})))
-                self._sleep(step.hold_s)
+                sleep(step.hold_s)
                 self.controller.neutral()
-                self._sleep(step.then_s)
+                sleep(step.then_s)
             elif isinstance(step, Stick):
                 self.controller.apply(ControlState(stick=step.direction))
-                self._sleep(step.seconds)
+                sleep(step.seconds)
                 self.controller.neutral()
-                self._sleep(step.then_s)
+                sleep(step.then_s)
             elif isinstance(step, Wait):
-                self._sleep(step.seconds)
+                sleep(step.seconds)
             elif isinstance(step, WalkTo):
                 self._walk_to(step, what)
             else:
@@ -322,10 +432,10 @@ class RematchReset:
 
         def stand_still():
             self.controller.neutral()
-            self._sleep(step.settle_s)
+            self._pace(step.settle_s)
             last = where()
             for _ in range(20):
-                self._sleep(step.poll_s)
+                self._pace(step.poll_s)
                 now = where()
                 if abs(now - last) < 0.01:
                     return now
@@ -367,7 +477,7 @@ class RematchReset:
             if forward is not None and size in speed:
                 hold_s = min(step.max_hold_s, step.aim * abs(offset) / speed[size])
             self.controller.apply(ControlState(stick=(stick.real * size, stick.imag * size)))
-            self._sleep(hold_s)
+            self._pace(hold_s)              # a freeze would make the stretch look slow
             moved = stand_still() - here
             here += moved
             stretches += 1
@@ -393,7 +503,7 @@ class RematchReset:
                    f"now {abs(target - here):.2f} m from the mark at x {here.real:.2f}, "
                    f"z {here.imag:.2f}; the last stretch moved x {last_move.real:+.2f}, "
                    f"z {last_move.imag:+.2f}")
-        self._sleep(step.then_s)
+        self._pace(step.then_s)
 
     def _wait(self, wanted, timeout_s, stage, each_poll=None, steady_s=0.0, required=True):
         """Poll until the state is one of `wanted` and has been that same
@@ -430,7 +540,8 @@ class RematchReset:
     def _leave_menu(self, tries=6):
         """Back out of an idol menu left open at an entry that is not known."""
         for _ in range(tries):
-            self._play(presses(self.script.back, then_s=0.8), "back out of the idol menu")
+            self._play(presses(self.script.back, then_s=0.8), "back out of the idol menu",
+                       paced=True)
             state, snapshot = self._look()
             if state != SAT:
                 return self._wait({IDOL, OFF_MARK}, self.sit_timeout_s, "standing up from the idol",
@@ -451,7 +562,8 @@ class RematchReset:
         """
         back = (WalkTo((self.script.respawn[0], self.script.respawn[2])),)
         for approach in range(1, self.SIT_APPROACHES + 1):
-            self._play(self.script.walk + self.script.sit, "walk to the idol and sit")
+            self._play(self.script.walk + self.script.sit, "walk to the idol and sit",
+                       paced=True)
             last = approach == self.SIT_APPROACHES or not self.script.steers
             state, _ = self._wait({SAT}, self.sit_timeout_s, "sitting down at the idol",
                                   required=last)
@@ -459,7 +571,8 @@ class RematchReset:
                 return
             if state not in (IDOL, OFF_MARK):
                 self._fail(f"sitting down at the idol: the player is now '{state}'")
-            self._play(back, "walk back to the respawn point: the sit press was not taken")
+            self._play(back, "walk back to the respawn point: the sit press was not taken",
+                       paced=True)
 
     def _to_idol(self):
         """Get from a death or a loading screen to the idol. While the player's
@@ -490,6 +603,7 @@ class RematchReset:
     def __call__(self):
         self._start = self.clock.now()
         self.log = []
+        self.freezes = 0
         self.controller.neutral()
         try:
             state, snapshot = self._look()
@@ -512,7 +626,7 @@ class RematchReset:
                            f"idol only works from there. Sit at the idol and start again")
             if state in (IDOL, OFF_MARK):
                 self._sit()
-            self._play(self.script.menu, "pick the rematch in the idol menu")
+            self._play(self.script.menu, "pick the rematch in the idol menu", paced=True)
             # Still sitting after the inputs means the menu did not take them as
             # written. Once the player is out of the seat, allow for the load.
             self._wait(STATES - {SAT}, self.confirm_timeout_s,
@@ -533,23 +647,54 @@ class RetryingReset:
     The hook starts from whatever the failed try left behind. A failure
     because the game window is not in front is never retried: that is how a
     person stops a run.
+
+    Before a try that follows a failed one, and before the first try when
+    `expect_freezes()` was called (the fight was cut by invalid reads), the
+    hook's `wait_steady` is asked to wait until the game runs without
+    freezing; `steady_s` and `patience_s` are passed on to it.
     """
 
-    def __init__(self, hook, clock, attempts=3, wait_s=5.0, out=None):
+    def __init__(self, hook, clock, attempts=3, wait_s=5.0, out=None, steady_s=10.0,
+                 patience_s=3600.0):
         self.hook = hook
         self.clock = clock
         self.attempts = attempts
         self.wait_s = wait_s
         self.out = out
+        self.steady_s = steady_s
+        self.patience_s = patience_s
         self.failures = []          # every failure message, for the run's log
         self.failure_logs = []      # the hook's log of each failed try, in the same order
+        self.tries = 0              # tries the last call took
+        self.waited_s = 0.0         # seconds the last call waited for the game to run steadily
+        self._expect_freezes = False
 
     @property
     def log(self):
         return self.hook.log
 
+    @property
+    def freezes(self):
+        """Freezes of the game seen during the last try."""
+        return getattr(self.hook, "freezes", 0)
+
+    def expect_freezes(self):
+        """Say that the game may be freezing: the next call waits for it to
+        run steadily before its first try as well."""
+        self._expect_freezes = True
+
+    def _wait_steady(self):
+        wait = getattr(self.hook, "wait_steady", None)
+        if wait is not None:
+            self.waited_s += wait(self.steady_s, self.patience_s, out=self.out)
+
     def __call__(self):
+        self.tries, self.waited_s = 0, 0.0
+        expected, self._expect_freezes = self._expect_freezes, False
         for attempt in range(1, self.attempts + 1):
+            self.tries = attempt
+            if attempt > 1 or expected:
+                self._wait_steady()
             try:
                 return self.hook()
             except ResetFailed as error:

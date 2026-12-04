@@ -21,7 +21,14 @@ the save. The loop is told to take a pause of up to `PAUSE_S` as one late step
 longer pause still ends the episode as truncated with the inputs released.
 
 Files: `models/<run>/last.zip` after every batch, `step_<n>.zip` every
-`--keep-every` batches, and `episodes.jsonl` with one row per fight.
+`--keep-every` batches, `episodes.jsonl` with one row per fight, and
+`resets.jsonl` with what every reset did (its own log, tries and freezes).
+
+The game freezes for about a second whenever a device is added to Windows; a
+VPN client retrying its connection did that every 7 s and stopped three runs
+(see `reset.py`). A fight cut by such a freeze ends as `invalid_reads` with
+the reason in its row, and the reset after it first waits until the game runs
+steadily.
 """
 import argparse
 import json
@@ -50,24 +57,45 @@ PAUSE_S = 1.0       # longest pause between two steps that does not end the epis
 
 
 class EpisodeLog(gym.Wrapper):
-    """Adds up each episode and hands one row per episode to `write`."""
+    """Adds up each episode and hands one row per episode to `write`.
 
-    def __init__(self, env, write, out=print):
+    With `hook` (the `reset.RetryingReset` of the run): what every reset did
+    goes to `write_reset`, a reset that was not plain is printed, and after a
+    fight cut by invalid reads the hook is told to expect freezes.
+    """
+
+    def __init__(self, env, write, out=print, hook=None, write_reset=None):
         super().__init__(env)
         self.write = write
         self.out = out
+        self.hook = hook
+        self.write_reset = write_reset
         self.episodes = 0
         self._begin()
 
     def _begin(self):
         self._row = dict(steps=0, reward=0.0, invalid=0, lock_presses=0, unlocked=0,
                          deathblows=0, boss_hp_left=None)
+        self._reasons = {}
         self._asked = time.time()
 
     def reset(self, **kwargs):
         self._begin()
         result = self.env.reset(**kwargs)
         self._row["reset_s"] = round(time.time() - self._asked, 1)
+        if self.hook is not None:
+            tries, freezes = self.hook.tries, self.hook.freezes
+            waited_s = round(self.hook.waited_s, 1)
+            if self.write_reset is not None:
+                self.write_reset({"kind": "reset", "time": time.time(),
+                                  "before_episode": self.episodes + 1,
+                                  "seconds": self._row["reset_s"], "tries": tries,
+                                  "freezes": freezes, "waited_s": waited_s,
+                                  "log": list(self.hook.log)})
+            if tries > 1 or freezes or waited_s:
+                self.out(f"reset before fight {self.episodes + 1}: {tries} "
+                         f"{'try' if tries == 1 else 'tries'}, the game froze {freezes} "
+                         f"time(s) in the last one, waited {waited_s} s for it to run steadily")
         return result
 
     def step(self, action):
@@ -76,6 +104,9 @@ class EpisodeLog(gym.Wrapper):
         row["steps"] += 1
         row["reward"] += reward
         row["invalid"] += not info["valid"]
+        if not info["valid"]:
+            reason = info.get("reason") or "unknown"
+            self._reasons[reason] = self._reasons.get(reason, 0) + 1
         row["lock_presses"] += bool(info.get("lock_pressed"))
         row["unlocked"] += info["valid"] and info.get("locked_on") is False
         if info.get("encounter"):
@@ -87,6 +118,10 @@ class EpisodeLog(gym.Wrapper):
             row.update(kind="episode", episode=self.episodes, time=time.time(),
                        reward=round(row["reward"], 4),
                        ending=info.get("termination_reason") or info.get("truncation_reason"))
+            if self._reasons:
+                row["invalid_reasons"] = self._reasons
+            if row["ending"] == "invalid_reads" and self.hook is not None:
+                self.hook.expect_freezes()
             self.write(row)
             self.out(f"fight {self.episodes}: {row['steps']} steps, {row['ending']}, reward "
                      f"{row['reward']:+.3f}, boss HP left {row['boss_hp_left']}, deathblows "
@@ -224,9 +259,15 @@ def main():
     os.makedirs(folder, exist_ok=True)
     log = open(os.path.join(folder, "episodes.jsonl"), "a", encoding="utf-8")
 
+    reset_log = open(os.path.join(folder, "resets.jsonl"), "a", encoding="utf-8")
+
     def write(row):
         log.write(json.dumps(row) + "\n")
         log.flush()
+
+    def write_reset(row):
+        reset_log.write(json.dumps(row) + "\n")
+        reset_log.flush()
 
     controller = env = None
     try:
@@ -242,7 +283,8 @@ def main():
             gap_factor=PAUSE_S / 0.1,
             reset_timeout_s=60.0, focus_check=focus_check, reset_hook=hook,
             lock_keeper=reset.LockKeeper(), reward_fn=FightReward(),
-            encounter=Encounter(deathblows_to_win=args.deathblows)), write)
+            encounter=Encounter(deathblows_to_win=args.deathblows)), write,
+            hook=hook, write_reset=write_reset)
         if args.resume:
             model = make_model(env, resume=args.resume, **(FINE_TUNE if args.fine_tune else {}))
         else:
@@ -273,6 +315,7 @@ def main():
             print("Inputs neutral at exit: " + ("yes" if controller.state == NEUTRAL else "NO"))
         reader.close()
         log.close()
+        reset_log.close()
 
 
 if __name__ == "__main__":

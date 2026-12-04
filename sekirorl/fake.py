@@ -155,6 +155,13 @@ class FakeRematch:
     the boss hits every `hit_every_s` unless guard is held at that moment; an
     attack press takes `attack_damage` and the boss takes a deathblow when
     that would empty the bar.
+
+    `freezes` are (start_s, seconds) stretches of the clock in which the game
+    stands still, as the real one does for about a second whenever a device
+    is added to Windows (2026-12-04): nothing moves, the in-game time and the
+    frame token stop, and the pad is not looked at. A press made and released
+    inside a freeze is never seen; a button still down when the game runs
+    again counts as pressed then.
     """
     RESPAWN = (161.22, -29.01, 23.0)
     IDOL = (163.6, -29.05, 22.8)        # the player sat between x 163.3 and 163.8
@@ -195,7 +202,7 @@ class FakeRematch:
                  first_hit_s=2.3, hit_every_s=3.0, hit_damage=249, attack_damage=340,
                  menu_gap_s=0.2, phase="idle", camera_deg=0.0, mirrored=False,
                  inertia_s=0.0, bars=None, lock_readable=True, lock_stuck_off=False,
-                 lock_drops_s=(), facing_deg=None):
+                 lock_drops_s=(), facing_deg=None, freezes=()):
         """
         menu: the presses that start the rematch from the idol menu.
         other_menu: presses that start a different fight, where the boss is
@@ -227,6 +234,8 @@ class FakeRematch:
         self.facing = None if facing_deg is None else cmath.rect(1.0, math.radians(facing_deg))
         self.t = 0.0
         self.state = NEUTRAL
+        self.freezes = sorted((start, start + seconds) for start, seconds in freezes)
+        self._seen = frozenset()        # the buttons down when the game last looked
         self.log = []                   # (time_s, ControlState)
         self.closed = False
         self.deaths = 0
@@ -334,9 +343,41 @@ class FakeRematch:
     def now(self):
         return self.t
 
+    def _freeze(self):
+        """The freeze the clock is in, as (start, end), or None."""
+        for start, end in self.freezes:
+            if start <= self.t < end:
+                return start, end
+        return None
+
+    def _stand_still(self, upto):
+        """Pass the time to `upto` with the game frozen: everything the game
+        had coming is that much later."""
+        gap = upto - self.t
+        for name in ("_phase_end", "_next_hit", "_refill_at"):
+            if getattr(self, name) is not None:
+                setattr(self, name, getattr(self, name) + gap)
+        self._drops = [at + gap for at in self._drops]
+        if self.phase == "sitting":
+            self._last_press += gap
+        self.t = upto
+
+    def _look_at_pad(self):
+        new = self.state.buttons - self._seen
+        self._seen = self.state.buttons
+        for button in sorted(new):
+            self._press(button)
+
     def sleep_until(self, deadline):
         while self.t < deadline:
+            frozen = self._freeze()
+            if frozen is not None:
+                self._stand_still(min(deadline, frozen[1]))
+                if self.t >= frozen[1]:
+                    self._look_at_pad()
+                continue
             upto = min([deadline] + self._drops[:1]
+                       + [start for start, _ in self.freezes if start > self.t][:1]
                        + [event for event in (self._phase_end, self._next_hit, self._refill_at)
                           if event is not None])
             elapsed = max(0.0, upto - self.t)
@@ -399,11 +440,10 @@ class FakeRematch:
     # -- controller --------------------------------------------------------
 
     def apply(self, state):
-        new = state.buttons - self.state.buttons
         self.state = state
         self.log.append((self.t, state))
-        for button in sorted(new):
-            self._press(button)
+        if self._freeze() is None:
+            self._look_at_pad()
 
     def neutral(self):
         self.apply(NEUTRAL)

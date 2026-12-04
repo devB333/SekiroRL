@@ -420,6 +420,169 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(len(retrying.failures), 1)
 
 
+def every(seconds, length, first, until=400.0):
+    """Freezes of `length` seconds every `seconds`, the first at `first`."""
+    count = int((until - first) / seconds)
+    return tuple((first + n * seconds, length) for n in range(count))
+
+
+class FreezeTests(unittest.TestCase):
+    """The game standing still for about a second every few seconds, as it
+    did while a VPN client added and removed its network device
+    (2026-12-04: a freeze every 7 s; fights cut, menu presses lost)."""
+
+    def test_the_simulation_loses_a_press_made_inside_a_freeze(self):
+        game = FakeRematch(menu=GENICHIRO_MENU, phase="prompt", die="guard", freezes=((1.0, 1.0),))
+        game.advance(1.2)
+        game.apply(ControlState(buttons=frozenset({"guard"})))
+        game.advance(0.1)
+        game.neutral()
+        game.advance(2.0)
+        self.assertEqual(game.phase, "prompt")
+        game.apply(ControlState(buttons=frozenset({"guard"})))
+        self.assertEqual(game.phase, "dead")
+
+    def test_the_simulation_takes_a_button_still_down_when_the_freeze_ends(self):
+        game = FakeRematch(menu=GENICHIRO_MENU, phase="prompt", die="guard", freezes=((1.0, 1.0),))
+        game.advance(1.9)
+        game.apply(ControlState(buttons=frozenset({"guard"})))
+        self.assertEqual(game.phase, "prompt")
+        game.advance(0.2)
+        self.assertEqual(game.phase, "dead")
+
+    def test_nothing_moves_in_a_frozen_simulation(self):
+        game = FakeRematch(menu=GENICHIRO_MENU, phase="sit_down", freezes=((0.5, 1.0),))
+        game.advance(1.0)
+        before = game.read()
+        game.advance(0.4)
+        self.assertEqual(game.read().igt_ms, before.igt_ms)
+        self.assertEqual(game.read().frame_token, before.frame_token)
+        game.advance(0.5)                       # 1.9 s on the clock, 0.9 s for the game
+        self.assertEqual(game.phase, "sit_down")
+        game.advance(0.3)
+        self.assertEqual(game.phase, "sitting")
+
+    def test_the_reset_gets_through_freezes_wherever_they_fall(self):
+        seen = 0
+        for quarter in range(28):               # the first freeze 0 to 6.75 s into the reset
+            with self.subTest(first=quarter / 4):
+                game, reset = make_genichiro(camera_deg=130, inertia_s=0.05,
+                                             freezes=every(7.0, 1.0, quarter / 4))
+                reset()
+                self.assertEqual(classify(game.read(), GENICHIRO_REMATCH), FIGHT)
+                self.assertEqual(game.press_count("pad_x"), 1)
+                sent = [button for _, state in game.log for button in state.buttons]
+                self.assertEqual(tuple(sent), ("pad_x",) + GENICHIRO_MENU)
+                seen += reset.freezes
+        self.assertGreater(seen, 28)
+
+    def test_from_a_death_through_freezes(self):
+        for first in (0.0, 2.5, 5.0):
+            with self.subTest(first=first):
+                game, reset = make_genichiro(phase="dying", freezes=every(7.0, 1.3, first))
+                reset()
+                self.assertEqual(classify(game.read(), GENICHIRO_REMATCH), FIGHT)
+                self.assertEqual(game.deaths, 1)
+
+    def test_by_the_clock_alone_the_same_freezes_lose_presses(self):
+        # What the reset did before 2026-12-04, to show the test above tests something.
+        failed = 0
+        for quarter in range(28):
+            game, reset = make_genichiro(camera_deg=130, freezes=every(7.0, 1.0, quarter / 4))
+            reset._pace = reset._sleep
+            try:
+                reset()
+            except ResetFailed:
+                failed += 1
+        self.assertGreater(failed, 14)
+
+    def test_without_freezes_every_input_is_sent_when_it_was_before(self):
+        def sent(game):         # rounded: the walk adds up its path in smaller pieces
+            return [(round(t, 6), sorted(state.buttons), [round(v, 6) for v in state.stick])
+                    for t, state in game.log]
+        paced, _ = self.run_once()
+        plain, _ = self.run_once(by_the_clock=True)
+        self.assertEqual(sent(paced), sent(plain))
+        self.assertAlmostEqual(paced.t, plain.t, places=6)
+
+    def run_once(self, by_the_clock=False, **game_kwargs):
+        game, reset = make_genichiro(phase="dying", camera_deg=250, mirrored=True, **game_kwargs)
+        if by_the_clock:
+            reset._pace = reset._sleep
+        reset()
+        return game, reset
+
+    def test_a_hold_is_never_stretched_by_more_than_the_longest_freeze(self):
+        # A state in which the game's progress cannot be read must not hold a button down.
+        game, reset = make_genichiro()
+        still = game.read()
+        game.read = lambda: dataclasses.replace(still, t_ns=int(game.t * 1e9))
+        start = game.t
+        reset._pace(0.1)
+        self.assertLessEqual(game.t - start, 0.1 + reset.MAX_FREEZE_S + 0.05)
+        start = game.t
+        reset._pace(0.1)                        # known by now: no reading here, the clock alone
+        self.assertAlmostEqual(game.t - start, 0.1, places=6)
+
+    def test_waiting_for_a_steady_game(self):
+        said = []
+        game, reset = make_genichiro(freezes=every(7.0, 1.0, 3.0, until=40.0))
+        last_end = game.freezes[-1][1]
+        waited = reset.wait_steady(steady_s=10.0, out=said.append)
+        self.assertAlmostEqual(game.t, last_end + 10.0, delta=0.3)
+        self.assertAlmostEqual(waited, last_end, delta=0.3)
+        self.assertEqual(len(said), 1)
+        self.assertEqual(game.log, [])          # no input while waiting
+
+    def test_waiting_is_short_for_a_game_that_runs(self):
+        game, reset = make_genichiro()
+        self.assertAlmostEqual(reset.wait_steady(steady_s=10.0), 0.0, places=6)
+        self.assertAlmostEqual(game.t, 10.0, delta=0.1)
+
+    def test_waiting_ends_when_the_patience_does(self):
+        game, reset = make_genichiro(freezes=every(7.0, 1.0, 3.0, until=4000.0))
+        reset.wait_steady(steady_s=10.0, patience_s=120.0)
+        self.assertAlmostEqual(game.t, 120.0, delta=0.2)
+
+    def test_no_waiting_where_the_game_cannot_be_read(self):
+        game, reset = make_genichiro(phase="load_out")
+        self.assertEqual(reset.wait_steady(steady_s=10.0), 0.0)
+        self.assertEqual(game.t, 0.0)
+
+    def test_waiting_stops_when_the_window_is_not_in_front(self):
+        game = FakeRematch(menu=GENICHIRO_MENU, die="guard", freezes=every(7.0, 1.0, 3.0))
+        reset = RematchReset(game, game, game, GENICHIRO_REMATCH, focus_check=lambda: game.t < 20)
+        with self.assertRaisesRegex(ResetFailed, "not in foreground"):
+            reset.wait_steady(steady_s=10.0)
+
+    def test_a_second_try_waits_for_the_game_to_run_steadily(self):
+        said = []
+        game, reset = make(script=GENICHIRO_REMATCH, menu=("pad_a",), die="guard",
+                           freezes=every(7.0, 1.0, 3.0, until=100.0))
+        retrying = RetryingReset(reset, game, attempts=2, wait_s=1.0, out=said.append)
+        with self.assertRaises(ResetFailed):
+            retrying()
+        self.assertEqual(retrying.tries, 2)
+        self.assertGreater(retrying.waited_s, 40.0)
+        self.assertGreater(game.t, game.freezes[-1][1] + 10.0)
+        self.assertTrue(any("keeps freezing" in line for line in said))
+
+    def test_the_first_try_waits_only_when_freezes_are_expected(self):
+        game, reset = make_genichiro(freezes=every(7.0, 1.0, 3.0, until=40.0))
+        retrying = RetryingReset(reset, game)
+        retrying.expect_freezes()
+        retrying()
+        self.assertEqual(retrying.tries, 1)
+        self.assertGreater(retrying.waited_s, 25.0)
+        self.assertEqual(reset.freezes, 0)      # the reset itself ran after the last freeze
+        self.assertEqual(classify(game.read(), GENICHIRO_REMATCH), FIGHT)
+        game2, reset2 = make_genichiro()
+        again = RetryingReset(reset2, game2)
+        again()
+        self.assertEqual(again.waited_s, 0.0)
+        self.assertLess(game2.t, 30.0)
+
+
 class LockKeeperTests(unittest.TestCase):
     """Lock-on kept on the boss through whole episodes on the simulation."""
 

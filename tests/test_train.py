@@ -21,14 +21,52 @@ MENU = ("dpad_down",) * 8 + ("pad_a",) + ("dpad_down",) * 2 + ("pad_a", "pad_a")
 @unittest.skipIf(train is None, "stable-baselines3 is not installed")
 class TrainTests(unittest.TestCase):
     def setUp(self):
-        self.game = FakeRematch(menu=MENU, die="guard", camera_deg=40, bars=2)
-        self.rows, self.lines = [], []
+        self.make()
+
+    def make(self, **game_kwargs):
+        self.game = FakeRematch(menu=MENU, die="guard", camera_deg=40, bars=2, **game_kwargs)
+        self.rows, self.lines, self.resets = [], [], []
         hook = RetryingReset(RematchReset(self.game, self.game, self.game, GENICHIRO_REMATCH),
-                             self.game)
+                             self.game, out=self.lines.append)
         self.env = train.EpisodeLog(SekiroEnv(
             self.game, self.game, self.game, max_steps=300, reset_timeout_s=60.0,
             reset_hook=hook, lock_keeper=LockKeeper(), reward_fn=FightReward(),
-            encounter=Encounter(deathblows_to_win=2)), self.rows.append, out=self.lines.append)
+            encounter=Encounter(deathblows_to_win=2)), self.rows.append, out=self.lines.append,
+            hook=hook, write_reset=self.resets.append)
+
+    def play(self, action=0):
+        self.env.reset()
+        while True:
+            _, _, terminated, truncated, _ = self.env.step(action)
+            if terminated or truncated:
+                return self.rows[-1]
+
+    def test_every_reset_leaves_a_row_with_its_log(self):
+        self.play()
+        self.play()
+        self.assertEqual([row["before_episode"] for row in self.resets], [1, 2])
+        for row in self.resets:
+            self.assertEqual((row["tries"], row["freezes"], row["waited_s"]), (1, 0, 0.0))
+            self.assertEqual(row["log"][-1][1], "boss loaded")
+        self.assertFalse(any("reset before fight" in line for line in self.lines))
+
+    def test_a_fight_cut_by_a_freeze_says_why_and_the_next_reset_waits(self):
+        # 2026-12-04: a device added to Windows every 7 s froze the game for about 1 s.
+        self.env.close()
+        self.make(freezes=tuple((30.0 + 7.0 * n, 1.0) for n in range(6)))
+        row = self.play()
+        self.assertEqual(row["ending"], "invalid_reads")
+        self.assertEqual(sum(row["invalid_reasons"].values()), row["invalid"])
+        self.assertIn("in-game time not advancing", row["invalid_reasons"])
+        after = self.game.freezes[-1][1]
+        row = self.play()                               # waits out the freezes, then plays
+        self.assertIn(row["ending"], ("death", "victory", "step_limit"))
+        self.assertEqual(row["invalid"], 0)
+        self.assertGreater(self.resets[-1]["waited_s"], 10.0)
+        self.assertEqual(self.resets[-1]["tries"], 1)
+        self.assertTrue(any("keeps freezing" in line for line in self.lines))
+        self.assertTrue(any("reset before fight 2" in line for line in self.lines))
+        self.assertGreater(self.game.t, after + 10.0)
 
     def tearDown(self):
         self.env.close()
