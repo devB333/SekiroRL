@@ -1,12 +1,12 @@
 # Handoff: record the user's play (Stage 5), after the first PPO run from scratch
 
 Written: 2026-11-27, late evening; last brought up to date 2026-12-05. Status: **PPO
-from the copy of the user's play (`models/ppo-from-clone-2/`) has trained about 1,640,000
-steps in 1,845 fights. Drawing its actions, as training does, it wins about 60% and has
+from the copy of the user's play (`models/ppo-from-clone-2/`) has trained 1,714,335
+steps in 1,925 fights. Drawing its actions, as training does, it wins about 60% and has
 not clearly moved in the last 14 hours of training. Taking its most likely action it won
 23 of 26 fights on 2026-12-05 (see that section): the model is stronger than the training
-log says. A training session is running until about 22:51 on 2026-12-05 (trainer PID
-21440, game PID 5140).
+log says. The last training session ended on time on 2026-12-05 at 22:51 (game PID 5140);
+nothing is running.
 The stops of 2026-11-28, 12-03 and 12-04 are explained: Sekiro freezes for about a second
 whenever a device is added to Windows, and Proton VPN retrying a lost connection added one
 every 7 s. The reset times its inputs at the idol by the game's clock and waits such
@@ -487,8 +487,12 @@ Sessions since the 2-hour run, all into `models/ppo-from-clone-2/`:
 | 2026-12-05 03:53 | 6 h | 1 | 0 | | 03:55, see below |
 | 2026-12-05 03:55 | 6 h | 23 | 15 | 4.18 | 04:52, see below |
 | 2026-12-05 17:52 | 5 h | 16 | 10 | 4.34 | 18:31, stopped by the agent for the test below |
-| 2026-12-05 19:34 | 3.28 h | running | | | |
+| 2026-12-05 19:34 | 3.28 h | 84 | 55 | 4.37 | Time is up (22:51) |
 
+- The session of 19:34: 27 victories in its first 42 fights and 28 in its last 42, 70
+  fights with a first deathblow, a victory in 69 to 144 s (median 101 s), 0 invalid steps,
+  all 85 resets at the first try, no freeze. The agent watched it at the user's request
+  ("Make sure the current training session stays active"); it never had to restart it.
 - The stops at 03:55 and 04:52 are the same: the last fight ended as `invalid_reads`
   (5 invalid steps: "in-game time not advancing", and at 04:52 also "game window not in
   foreground"), the reset then waited for the game to run steadily, and the wait ended
@@ -534,11 +538,13 @@ trainer) and the game listened to each.
 
 ## Next step, in order
 
-1. When the session of 2026-12-05 19:34 ends (about 22:51), report it on Discord. The user
-   asked for it to be kept active; whether another session should follow was asked and
-   not answered. The user's condition for changing the reward was "a successful record
-   majority of the time", then "optimize for speed"; with the most likely action the
-   model wins 88% of 26 fights. Nothing is written for the speed reward yet.
+1. Wait for the user's choice, asked on Discord at 22:53 on 2026-12-05: another training
+   session, a most-likely test of the newest model, or both. Nothing was started. The
+   user asked whether 88% can become 97%; told: probably, since in 2 of the 3 lost test
+   fights the player died with all 9 gourds unused and in the third with 6 left, but
+   telling 97% from 90% takes about 100 test fights. The user's condition for changing
+   the reward was "a successful record majority of the time", then "optimize for speed";
+   nothing is written for the speed reward yet.
 2. The freeze handling has not met a real freeze. To try it: run a few episodes with
    `sekirorl.runner --send --auto-reset` while another process plugs a virtual pad in and
    out every 7 s (a scratch script did this without input on 2026-12-04). Not done during
