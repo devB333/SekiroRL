@@ -1,10 +1,12 @@
 # Handoff: record the user's play (Stage 5), after the first PPO run from scratch
 
 Written: 2026-11-27, late evening; last brought up to date 2026-12-06. Status: **an
-8-hour training session with a new reward term (3.0 off at the player's death) started on
-2026-12-06 at 04:46 in a new run folder, `models/ppo-death-1/`, from the last model of
-`models/ppo-from-clone-2/` (game PID 21368; it ends by itself about 12:46). See the
-section of 2026-12-06 at the end. Before it:** **PPO
+8-hour training session with a new reward term (3.0 off at the player's death) ran on
+2026-12-06 from 04:46 to 12:46 in a new run folder, `models/ppo-death-1/`, from the last
+model of `models/ppo-from-clone-2/`: 139 victories in 191 fights (73%) with drawn actions,
+against 67% in the old run's last 400 fights; the difference is within what chance gives.
+Nothing is running; the game (PID 21368) was left open. See the section of 2026-12-06 at
+the end. Before it:** **PPO
 from the copy of the user's play (`models/ppo-from-clone-2/`) trained 1,796,521
 steps in 2,008 fights. Drawing its actions, as training does, it wins about 67% (last 400
 fights, no clear trend in them). Taking its most likely action it won
@@ -584,17 +586,27 @@ action) and answered:
 - **Mean reward of this run is not comparable with `ppo-from-clone-2`** (every death is 3.0
   lower). Compare on victories. The old run's last 400 fights with drawn actions: 69, 63,
   65, 70 victories per 100.
+- **The session ended on time at 12:46** (`end` row "time is up", 1,988,000 steps in total,
+  191,479 of them in this session): **191 fights, 139 victories, 52 deaths (73%)**, 0
+  invalid steps, no failed reset, no night stop. In quarters: 32 of 48, 39 of 48, 35 of
+  48, 33 of 47. Deaths before the first deathblow 21, after it 31. A victory took a median
+  of 106 s (old run: 108 s), the longest 179 s, and 4 of 139 took more than 150 s (old run:
+  15 of 267), so the penalty has not made the play passive.
+- **What it shows: nothing yet.** 73% of 191 is 67 to 79% at the usual 95% range, and the
+  old run's last 400 fights were 67% (62 to 72%). Not worse; not shown to be better.
+- Not done: a test of this model with the most likely action, which is the figure the
+  user's 95% is read on. Asked on Discord at 12:47 whether to run it now.
 - Not done: the 100-fight test of the old model with the most likely action, as a firm
   baseline (23 of 26 leaves 70 to 96%). The model file stays
   (`models/ppo-from-clone-2/last.zip`), so it can be run at any time.
 
 ## Next step, in order
 
-0. When the session of 2026-12-06 ends (about 12:46, or earlier on a night-stop of the known
-   kind): `python.exe tools/summarise_run.py models/ppo-death-1`, victories per block
-   against the old run's 63 to 70 per 100, then a test with the most likely action
+0. The session of 2026-12-06 has ended (see its section). Next, on the user's word: a
+   test with the most likely action
    (`sekirorl.runner ... --policy model --model models\ppo-death-1\last.zip`), 50 fights or
-   more, and the same for the old model. If the new run is worse, the old model is
+   more, and the same for the old model; then more training of `ppo-death-1` (`--resume
+   models\ppo-death-1\last.zip --fine-tune --name ppo-death-1`, no `--value-warmup`). If the new run is worse, the old model is
    untouched. If deaths fall but fights get long and passive, lower `--death-penalty`.
 
 1. The user's condition for the speed reward was "a successful record majority of the
