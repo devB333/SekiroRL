@@ -1,14 +1,16 @@
 # Handoff: record the user's play (Stage 5), after the first PPO run from scratch
 
-Written: 2026-11-27, late evening; last brought up to date 2026-12-04. Status: **PPO
-from the copy of the user's play (`models/ppo-from-clone-2/`) has trained 1,554,475 steps in
-1,754 fights and won 32 of its last 46 (70%). The stops of 2026-11-28, 12-03 and
-12-04 are explained: Sekiro freezes for about a second whenever a device is added to
-Windows, and Proton VPN retrying a lost connection added one every 7 s. The reset now times
-its inputs at the idol by the game's clock and waits such periods out (see the section of
-2026-12-04). A 2-hour run with that code ended on time on 2026-12-04 at 12:55 (game PID
-9984) with every reset working at the first try; no freeze happened during it, so the
-freeze handling is tested on the simulation only.
+Written: 2026-11-27, late evening; last brought up to date 2026-12-05. Status: **PPO
+from the copy of the user's play (`models/ppo-from-clone-2/`) has trained about 1,640,000
+steps in 1,845 fights. Drawing its actions, as training does, it wins about 60% and has
+not clearly moved in the last 14 hours of training. Taking its most likely action it won
+23 of 26 fights on 2026-12-05 (see that section): the model is stronger than the training
+log says. A training session is running until about 22:51 on 2026-12-05 (trainer PID
+21440, game PID 5140).
+The stops of 2026-11-28, 12-03 and 12-04 are explained: Sekiro freezes for about a second
+whenever a device is added to Windows, and Proton VPN retrying a lost connection added one
+every 7 s. The reset times its inputs at the idol by the game's clock and waits such
+periods out (section of 2026-12-04); that code has still not met a real freeze.
 Before all this: the PPO run from scratch showed no learning; the user's own play is
 recorded (17 fights, 12 wins, 54 minutes of fighting); the action set grew from 30 to 90
 and the observation changed (gourds, fine animation time, new vocabulary). Commits are
@@ -475,12 +477,68 @@ log has no `NetBT 4311` in that time), **so the new code has not met a real free
 Proton VPN's services were stopped when the run started (the service stopped at 08:52).
 Tailscale was running; no break lines up with it.
 
+## Most likely action against drawn actions, and the sessions of 2026-12-04/05
+
+Sessions since the 2-hour run, all into `models/ppo-from-clone-2/`:
+
+| Start | Asked | Fights | Victories | Mean reward | Why it stopped |
+|---|---|---|---|---|---|
+| 2026-12-04 18:17 | 2 h | 47 | 26 | 4.02 | 20:10, game window not in front (at "choose Die") |
+| 2026-12-05 03:53 | 6 h | 1 | 0 | | 03:55, see below |
+| 2026-12-05 03:55 | 6 h | 23 | 15 | 4.18 | 04:52, see below |
+| 2026-12-05 17:52 | 5 h | 16 | 10 | 4.34 | 18:31, stopped by the agent for the test below |
+| 2026-12-05 19:34 | 3.28 h | running | | | |
+
+- The stops at 03:55 and 04:52 are the same: the last fight ended as `invalid_reads`
+  (5 invalid steps: "in-game time not advancing", and at 04:52 also "game window not in
+  foreground"), the reset then waited for the game to run steadily, and the wait ended
+  with "game window not in foreground". Something took the front at night; what it was
+  has not been looked into. No `NetBT 4311` was checked for those times.
+- Win rate by training time, drawn actions: hours 0-10 0%, 10-20 5%, 20-30 17%, 30-40
+  30%, 40-50 46%, 50-60 59%, 60-68 63%. In blocks of 100 fights since hour 54: 62, 54, 68,
+  62, 60. About 1.3 points an hour from hour 20 to 55, flat or nearly so since.
+
+**The test (the user: "try taking the most likely actions instead now and see how it goes
+for an hour").** Training was stopped at 18:31 and the runner played the saved model
+(`backup-20261205-1831.zip`, the same weights as `last.zip` then) without `--sample`, from
+18:32 to 19:33:
+
+- **26 fights, 23 victories, 3 deaths (88%)**, mean reward +5.41, 0 invalid steps, every
+  reset at the first try. A victory took 75 to 123 s (median 90 s); with drawn actions the
+  median is about 110 s. It got stuck in no fight. The opening attack read "nothing" in all
+  27 fights (not looked into).
+- With drawn actions the same model wins about 63% (126 of its last 200 training fights).
+  23 of 26 at a true rate of 60% happens less than once in 100 tries; the true rate of the
+  most likely action is somewhere from about 70% to 96%.
+- Logs: `logs/2026-12-05/run-greedy-1832.jsonl` and `.out`.
+- Told to the user: train with drawn actions, judge and show the model with the most
+  likely action; the user's 95% is to be read on the latter. Offered: a short test of
+  this kind after each training session. Not answered yet.
+
+**How the run was stopped and started again.** `tools/stop_run.py <pid>` sends Ctrl+C to
+the console of the trainer (or runner): `end` row "interrupted", model saved, inputs
+neutral, game window still in front. It was sent a few seconds after a fight began, so the
+reset was never caught in the idol menu; the next program then found the player in a fight
+with no input, waited for the death and walked to the idol as usual. The trainer was
+started again from a bash shell as a hidden window, which did not take the front from the
+game:
+
+    powershell.exe -NoProfile -Command "Start-Process -WindowStyle Hidden -FilePath
+    powershell.exe -ArgumentList '-NoProfile','-Command','cd C:\Users\djb20\SekiroRL;
+    python -u -m sekirorl.train --pid 5140 --hours 3.28 --resume
+    models\ppo-from-clone-2\last.zip --fine-tune --name ppo-from-clone-2 *>
+    models\ppo-from-clone-2\session-20261205-1935.log'"
+
+Three programs each made their own virtual pad in this game session (trainer, runner,
+trainer) and the game listened to each.
+
 ## Next step, in order
 
-1. Ask the user what comes next (the 2-hour run was reported on Discord). The model has
-   won 57%, 67% and 70% of the fights of its last three sessions; the user's condition for
-   changing the reward was "a successful record majority of the time", then "optimize for
-   speed". Nothing is written for that yet.
+1. When the session of 2026-12-05 19:34 ends (about 22:51), report it on Discord. The user
+   asked for it to be kept active; whether another session should follow was asked and
+   not answered. The user's condition for changing the reward was "a successful record
+   majority of the time", then "optimize for speed"; with the most likely action the
+   model wins 88% of 26 fights. Nothing is written for the speed reward yet.
 2. The freeze handling has not met a real freeze. To try it: run a few episodes with
    `sekirorl.runner --send --auto-reset` while another process plugs a virtual pad in and
    out every 7 s (a scratch script did this without input on 2026-12-04). Not done during
