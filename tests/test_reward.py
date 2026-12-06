@@ -83,6 +83,17 @@ class FightRewardTests(unittest.TestCase):
         self.assertAlmostEqual(FightReward()(snap(**gone), snap(player_hp=711, **gone)), -249 / 960)
         self.assertAlmostEqual(FightReward()(snap(), snap(player_hp=711, **gone)), -249 / 960)
 
+    def test_a_death_costs_its_penalty_once_and_other_endings_nothing(self):
+        self.assertEqual(FightReward().ended("death"), -3.0)
+        self.assertEqual(FightReward(death=1.5).ended("death"), -1.5)
+        self.assertEqual(FightReward(death=0.0).ended("death"), 0.0)
+        self.assertEqual(FightReward().ended("victory"), 0.0)
+        self.assertEqual(FightReward().ended(None), 0.0)
+
+    def test_the_step_that_kills_pays_only_the_lost_hp_until_the_fight_is_ended(self):
+        # The penalty is the loop's to add, at the ending the encounter rules found.
+        self.assertAlmostEqual(FightReward()(snap(player_hp=96), snap(player_hp=0)), -0.1)
+
 
 if __name__ == "__main__":
     unittest.main()

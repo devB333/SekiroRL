@@ -70,10 +70,21 @@ class FightReward:
     number); and recovered boss posture is taken back at half, "because it's
     very important that you keep the posture bar up". Before that last change
     nothing was taken back, and letting him recover cost nothing.
+
+    `ended(outcome)` is added once, on the step that ends the fight: `-death`
+    when the player died, nothing otherwise. Added on 2026-12-06 (the user:
+    "ok lets do it"; 3.0, about half of what a won fight pays, is the agent's
+    number). Before it nothing marked death: the last sixth of the HP bar cost
+    as much as the first, and with the discount of training only about 20 s of
+    the reward a death gives up was felt. In the 26 fights of 2026-12-05 the
+    three lost ones went from 68 to 76% HP to dead in about 4 s with 6 to 9
+    gourds unused. A victory needs no term: each deathblow already pays what
+    was left of the boss's HP bar.
     """
 
     def __init__(self, player_hp=1.0, boss_hp=1.0, boss_posture=2.0, player_posture=0.25,
-                 boss_posture_recovery=0.5, refill=0.1):
+                 boss_posture_recovery=0.5, refill=0.1, death=3.0):
+        self.death = death
         self.player_hp = player_hp
         self.boss_hp = boss_hp
         self.boss_posture = boss_posture
@@ -103,6 +114,10 @@ class FightReward:
         reward -= self.player_posture * max(0.0, self._lost(previous, current, "player_posture",
                                                            "player_max_posture"))
         return reward
+
+    def ended(self, outcome):
+        """Reward for how the fight ended ("death", "victory" or None)."""
+        return -self.death if outcome == "death" else 0.0
 
 
 class Liveness:
@@ -356,6 +371,11 @@ class StepLoop:
                 terminated, outcome = True, "death"
             elif events["victory"]:
                 terminated, outcome = True, "victory"
+        if terminated:
+            # A reward that knows endings (FightReward) adds its part once here.
+            ended = getattr(self.reward_fn, "ended", None)
+            if ended is not None:
+                reward += float(ended(outcome))
 
         truncated, why = False, None
         if terminated:

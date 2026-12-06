@@ -464,9 +464,7 @@ def fights(recording, labeller=None, slot=None, dt=0.1, phase=0.0, deathblows_to
         snapshot = read(t)
         valid, _ = live.check(snapshot)
         reward = float(reward_fn(previous, snapshot)) if valid and previous is not None else 0.0
-        fight.steps.append(DemoStep(t - dt, current, action, flags, reward, valid,
-                                    usable=current.valid))
-        current, previous = snapshot, (snapshot if valid else None)
+        current, previous, observed = snapshot, (snapshot if valid else None), current
         invalid_run = 0 if valid else invalid_run + 1
         if valid:
             events = encounter.update(snapshot)
@@ -475,6 +473,11 @@ def fights(recording, labeller=None, slot=None, dt=0.1, phase=0.0, deathblows_to
                 fight.ending = "death"
             elif events["victory"]:
                 fight.ending = "victory"
+            ended = getattr(reward_fn, "ended", None)
+            if fight.ending is not None and ended is not None:
+                reward += float(ended(fight.ending))     # as StepLoop.step does
+        fight.steps.append(DemoStep(t - dt, observed, action, flags, reward, valid,
+                                    usable=observed.valid))
         if fight.ending is None and invalid_run >= max_invalid_steps:
             fight.ending = "invalid_reads"
         if fight.ending is not None:

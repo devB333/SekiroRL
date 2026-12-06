@@ -423,8 +423,18 @@ class FightsTests(unittest.TestCase):
         self.assertAlmostEqual(first.steps[-1].t, 5.9, delta=0.001)
         self.assertEqual(len(first.steps), round((6.0 - first.start_t) / 0.1))
         self.assertTrue(all(step.valid and step.usable for step in first.steps))
-        self.assertAlmostEqual(sum(step.reward for step in first.steps), -1.0)
+        # the whole HP bar, and the death itself on the last step only
+        self.assertAlmostEqual(sum(step.reward for step in first.steps), -1.0 - 3.0)
+        self.assertAlmostEqual(first.steps[-1].reward, -1.0 - 3.0)
+        self.assertTrue(all(step.reward == 0.0 for step in first.steps[:-1]))
         self.assertAlmostEqual(found[1].start_t, 11.0, delta=0.11)
+
+    def test_the_death_penalty_is_the_reward_functions(self):
+        from sekirorl.loop import FightReward, hp_reward
+        for reward_fn, total in ((FightReward(death=0.0), -1.0), (FightReward(death=0.5), -1.5),
+                                 (hp_reward, -1.0)):
+            first = demos.fights(recording(two_fights, 13.0), reward_fn=reward_fn)[0]
+            self.assertAlmostEqual(sum(step.reward for step in first.steps), total)
 
     def test_the_observation_comes_before_the_input_it_is_paired_with(self):
         presses = ((4.05, pad("guard")), (4.3, pad()))

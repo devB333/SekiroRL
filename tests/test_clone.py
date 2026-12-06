@@ -88,9 +88,10 @@ class CloneTests(unittest.TestCase):
             fight.steps.append(DemoStep(0.0, Snapshot(t_ns=0), 0, frozenset(), reward, True, True))
         self.assertEqual(clone.returns(fight, 0.5), [0.0, 0.0, -2.0])
         self.assertEqual(clone.returns(fight, 1.0), [-1.0, -1.0, -2.0])
-        # The player's death at the end of every simulated fight costs a full bar.
+        # The player's death at the end of every simulated fight costs a full bar
+        # and the death penalty of `loop.FightReward`.
         self.assertLess(self.train["value"].max(), 0.0)
-        self.assertAlmostEqual(self.train["value"].min(), -1.0, places=5)
+        self.assertAlmostEqual(self.train["value"].min(), -1.0 - 3.0, places=5)
 
     def test_rare_actions_weigh_more_within_limits(self):
         labels = np.array([0] * 900 + [3] * 90 + [7] * 10)

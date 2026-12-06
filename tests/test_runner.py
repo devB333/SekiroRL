@@ -5,7 +5,7 @@ from sekirorl import actions
 from sekirorl.actions import action_index as A
 from sekirorl.encounter import Encounter
 from sekirorl.fake import FakeRematch
-from sekirorl.loop import StepLoop
+from sekirorl.loop import FightReward, StepLoop
 from sekirorl.reset import RematchReset, RematchScript, Stick, presses
 from sekirorl.runner import LoggingSource, describe, run_episode, wait_for_focus
 from sekirorl.snapshot import Snapshot
@@ -84,6 +84,29 @@ class RunEpisodeTests(unittest.TestCase):
         self.assertGreater(kinds.count("snapshot"), result["steps"])
         self.assertTrue(any("terminated: death" in line for line in lines))
         self.assertTrue(any("boss active" in line for line in lines))
+
+    def test_a_death_takes_the_penalty_off_the_last_step_only(self):
+        totals = {}
+        for name, reward_fn in (("without", FightReward(death=0.0)), ("with", FightReward())):
+            game, loop, source, rows, lines = setup(reward_fn=reward_fn)
+            result = run_episode(loop, source, lambda snapshot: actions.NOOP, rows.append,
+                                 out=lines.append)
+            loop.close()
+            self.assertEqual(result["ending"], "death")
+            totals[name] = [row["reward"] for row in rows if row["kind"] == "step"]
+        self.assertEqual(totals["with"][:-1], totals["without"][:-1])
+        self.assertAlmostEqual(totals["with"][-1], totals["without"][-1] - 3.0)
+
+    def test_a_victory_takes_nothing_off(self):
+        totals = {}
+        for name, reward_fn in (("without", FightReward(death=0.0)), ("with", FightReward())):
+            game, loop, source, rows, lines = setup(reward_fn=reward_fn)
+            result = run_episode(loop, source, lambda snapshot: A("stay+attack"), rows.append,
+                                 out=lines.append)
+            loop.close()
+            self.assertEqual(result["ending"], "victory")
+            totals[name] = result["reward"]
+        self.assertAlmostEqual(totals["with"], totals["without"])
 
     def test_deathblow_is_reported(self):
         game, loop, source, rows, lines = setup()

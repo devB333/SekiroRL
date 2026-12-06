@@ -247,6 +247,9 @@ def main():
     parser.add_argument("--value-warmup", type=int, default=0, metavar="BATCHES",
                         help="for this many batches only the value head learns (use when "
                              "starting from a cloned policy; 0 when resuming a PPO run)")
+    parser.add_argument("--death-penalty", type=float, default=FightReward().death,
+                        help="taken off the reward once when the player dies (default "
+                             "%(default)s; 0 is the reward of the runs before 2026-12-06)")
     args = parser.parse_args()
     if args.fine_tune and not args.resume:
         parser.error("--fine-tune needs --resume")
@@ -270,6 +273,7 @@ def main():
         reset_log.flush()
 
     controller = env = None
+    reward_fn = FightReward(death=args.death_penalty)
     try:
         source = memory.MemoryStateSource(reader, reader.module_base(), boss=memory.GENICHIRO)
         controller = VigemController()
@@ -282,7 +286,7 @@ def main():
             source, controller, clock, max_steps=args.max_steps, watchdog_s=PAUSE_S,
             gap_factor=PAUSE_S / 0.1,
             reset_timeout_s=60.0, focus_check=focus_check, reset_hook=hook,
-            lock_keeper=reset.LockKeeper(), reward_fn=FightReward(),
+            lock_keeper=reset.LockKeeper(), reward_fn=reward_fn,
             encounter=Encounter(deathblows_to_win=args.deathblows)), write,
             hook=hook, write_reset=write_reset)
         if args.resume:
@@ -293,7 +297,7 @@ def main():
                     if isinstance(getattr(model, name), (int, float))}
         settings["clip_range"] = model.clip_range(1.0)
         write({"kind": "meta", "time": time.time(), "pid": args.pid, "args": vars(args),
-               "schema": SCHEMA_VERSION, "settings": settings,
+               "schema": SCHEMA_VERSION, "settings": settings, "reward": vars(reward_fn),
                "net_arch": NET_ARCH, "python": sys.version.split()[0]})
         print(f"Run folder: {folder}")
         print("Windows asked not to sleep or turn the display off during the run: "
