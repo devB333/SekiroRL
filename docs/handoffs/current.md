@@ -5,8 +5,11 @@ Written: 2026-11-27, late evening; last brought up to date 2026-12-06. Status: *
 2026-12-06 from 04:46 to 12:46 in a new run folder, `models/ppo-death-1/`, from the last
 model of `models/ppo-from-clone-2/`: 139 victories in 191 fights (73%) with drawn actions,
 against 67% in the old run's last 400 fights; the difference is within what chance gives.
-Nothing is running; the game (PID 21368) was left open. See the section of 2026-12-06 at
-the end. Before it:** **PPO
+**With its most likely action that model then won 48 of 50 fights (96%; 17:00 to 18:53,
+game PID 8276)**, against 23 of 26 for the old model the day before. Nothing is running;
+the game was left open. The user asked on Discord about more training toward 97 to 99% and
+about the third phase; answered, no choice made yet. See the section of 2026-12-06 at the
+end. Before it:** **PPO
 from the copy of the user's play (`models/ppo-from-clone-2/`) trained 1,796,521
 steps in 2,008 fights. Drawing its actions, as training does, it wins about 67% (last 400
 fights, no clear trend in them). Taking its most likely action it won
@@ -594,15 +597,46 @@ action) and answered:
   15 of 267), so the penalty has not made the play passive.
 - **What it shows: nothing yet.** 73% of 191 is 67 to 79% at the usual 95% range, and the
   old run's last 400 fights were 67% (62 to 72%). Not worse; not shown to be better.
-- Not done: a test of this model with the most likely action, which is the figure the
-  user's 95% is read on. Asked on Discord at 12:47 whether to run it now.
+- **The test with the most likely action (the user, 16:5x: "yeah run the most likey action
+  model lets test it"; then "keep me updated on discord").** The user had restarted Sekiro
+  (PID 8276). `sekirorl.runner --pid 8276 --send --auto-reset --policy model --model
+  models\ppo-death-1\last.zip --episodes 50`, as a hidden window, 16:56 to 18:53; logs
+  `logs/2026-12-06/run-greedy-1656.jsonl` and `.out`. Updates went to Discord after fight 1
+  and every 10 fights.
+  - **50 fights, 48 victories, 2 deaths (96%)**, 0 invalid steps of 43,636, every reset at
+    the first try. Losses: fights 9 and 22, both after the first deathblow; then 28
+    victories in a row. A victory took 72 to 113 s (median 85 s). Opening attack: deflect
+    2, nothing 48.
+  - 48 of 50 is 86 to 99.5% at the usual 95% range; the old model's 23 of 26 is 70 to 98%.
+    The two ranges overlap: better is likely, not shown. And the model had 8 more hours of
+    training of any kind, so what the penalty alone did is not separated.
+  - Against the test of 2026-12-05 (26 fights), per fight: hits of 25% of the bar or more
+    0.48 (was 0.85); of those, during the player's own swing 0.10 (was 0.50); drinks 0.46
+    (was 0.81); victories without losing any HP 22 of 50 (was 8 of 26); steps below 50% HP
+    2.2% (was 2.9%).
+  - The losses: fight 22 went 68% -> 29% -> 3% -> dead in 2.9 s (boss animations 3007,
+    8010, 3037; knocked down in between), 8 gourds left. Fight 9 was slower: 68% -> 35%
+    during its own swing (3068), up to 55%, then 49% -> 10% -> dead (3022 twice), about a
+    minute after it was last above 60%.
+- **Asked by the user on Discord during the test, and answered:** (1) more training toward
+  97 to 99%: yes, same model, sessions of 8 to 12 hours with a test after each; 99% not
+  promised and about 300 test fights without a loss needed to claim it. (2) the third
+  phase: possible; missing are the reading of the other character (`memory.
+  GENICHIRO_WAY_OF_TOMOE`, seen dormant only), the fight rules after the second deathblow,
+  his animations in the vocabulary (which changes the observation, so the model has to be
+  carried over, not restarted), and recordings of the user in that phase. Estimate given:
+  a few days to build and check live, then one to two weeks of overnight runs; a rough
+  guess. Suggested: train phases 1 and 2 at night, build the phase 3 reading by day. **The
+  user has not chosen yet.**
 - Not done: the 100-fight test of the old model with the most likely action, as a firm
   baseline (23 of 26 leaves 70 to 96%). The model file stays
   (`models/ppo-from-clone-2/last.zip`), so it can be run at any time.
 
 ## Next step, in order
 
-0. The session of 2026-12-06 has ended (see its section). Next, on the user's word: a
+0. The session and the 50-fight test of 2026-12-06 are done (see the section). Waiting
+   for the user's choice: another training session of `ppo-death-1`, the third phase, or
+   both. Written before the test: a
    test with the most likely action
    (`sekirorl.runner ... --policy model --model models\ppo-death-1\last.zip`), 50 fights or
    more, and the same for the old model; then more training of `ppo-death-1` (`--resume
