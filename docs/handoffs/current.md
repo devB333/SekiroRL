@@ -1,12 +1,15 @@
 # Handoff: record the user's play (Stage 5), after the first PPO run from scratch
 
-Written: 2026-11-27, late evening; last brought up to date 2026-12-05. Status: **PPO
-from the copy of the user's play (`models/ppo-from-clone-2/`) has trained 1,714,335
-steps in 1,925 fights. Drawing its actions, as training does, it wins about 60% and has
-not clearly moved in the last 14 hours of training. Taking its most likely action it won
+Written: 2026-11-27, late evening; last brought up to date 2026-12-06. Status: **an
+8-hour training session with a new reward term (3.0 off at the player's death) started on
+2026-12-06 at 04:46 in a new run folder, `models/ppo-death-1/`, from the last model of
+`models/ppo-from-clone-2/` (game PID 21368; it ends by itself about 12:46). See the
+section of 2026-12-06 at the end. Before it:** **PPO
+from the copy of the user's play (`models/ppo-from-clone-2/`) trained 1,796,521
+steps in 2,008 fights. Drawing its actions, as training does, it wins about 67% (last 400
+fights, no clear trend in them). Taking its most likely action it won
 23 of 26 fights on 2026-12-05 (see that section): the model is stronger than the training
-log says. The last training session ended on time on 2026-12-05 at 22:51 (game PID 5140);
-nothing is running.
+log says.
 The stops of 2026-11-28, 12-03 and 12-04 are explained: Sekiro freezes for about a second
 whenever a device is added to Windows, and Proton VPN retrying a lost connection added one
 every 7 s. The reset times its inputs at the idol by the game's clock and waits such
@@ -536,15 +539,67 @@ game:
 Three programs each made their own virtual pad in this game session (trainer, runner,
 trainer) and the game listened to each.
 
+## The death penalty and the run `ppo-death-1` (2026-12-06)
+
+**One more session of the old run.** `ppo-from-clone-2` was started again on 2026-12-05 at
+23:16 (not by this handoff's author; `backup-20261205-2316.zip` is the model before it) and
+stopped at 02:43 with "game window not in foreground while waiting for the game to run
+steadily", the third night stop of that kind: 82 full fights, 58 victories, 82,186 steps.
+Its `last.zip` (02:43, 1,796,521 steps) is what the new run started from.
+
+**The user asked (about 04:35): change the reward or keep training, to win 95 to 99%?** What the
+agent found in `logs/2026-12-05/run-greedy-1832.jsonl` (the 26 fights with the most likely
+action) and answered:
+
+- The three lost fights were not slow failures to heal. Two were the same sequence: at 68%
+  HP, hit for 13% and then 39% during the player's own attack (boss animations 3028 and
+  9600), knocked down for 2.5 s (player animation 100300/100301) at 16%, hit again on the
+  ground; nine gourds unused. The third: posture broken at 76% HP, three hits, six gourds
+  left. Each took about 4 s from the first hit to the death.
+- 22 hits of 25% of the bar or more in the 26 fights; 13 landed during the player's own
+  swing (player animations 50313001, 50313101, 50300100), 5 on a player already down.
+- 68 runs of heal presses, 21 drinks. 13 of the drinks were at 57% HP or less, 8 at 88%
+  or more. Only 3% of steps were below 50% HP.
+- The reward counted HP linearly and nothing marked death; with gamma 0.995 at 10 steps a
+  second about 20 s of the reward a death gives up is felt (about 1.2).
+- Recommended: one term, a penalty at death; nothing else changed; the speed reward later.
+  Said: 95% looks reachable, 99% is not promised (the user's own play won 12 of 17);
+  about 100 test fights tell 95% from 88%, about 300 without a loss are needed to claim 99%.
+
+**The user: "ok lets do it and train for 8hrs".**
+
+- `loop.FightReward(death=3.0)` and `FightReward.ended(outcome)`: -3.0 once, on the step
+  that ends a fight in death; added by `StepLoop.step` and by `demos.fights` (so the value
+  targets of behaviour cloning carry it too). 3.0 is the agent's number, about half of what
+  a won fight pays. `train.py --death-penalty` (0 gives the old reward); the reward's
+  numbers are in each session's `meta` row. The runner uses the default, so the reward in
+  its logs is not comparable with logs from before this day either.
+- `python.exe -m unittest discover -s tests`: 309 passed, none skipped. Commit `cd673fc`.
+- Started at 04:45 as a hidden window (the recipe of 2026-12-05), session log
+  `models/ppo-death-1/session-20261206-0445.log`:
+  `python -u -m sekirorl.train --pid 21368 --hours 8 --resume
+  models\ppo-from-clone-2\last.zip --fine-tune --value-warmup 3 --name ppo-death-1`.
+  The user had started Sekiro at 04:42 and clicked its window when asked on Discord. The
+  first fight was a victory (941 steps, +6.097) and the first reset took 21.9 s.
+- **Mean reward of this run is not comparable with `ppo-from-clone-2`** (every death is 3.0
+  lower). Compare on victories. The old run's last 400 fights with drawn actions: 69, 63,
+  65, 70 victories per 100.
+- Not done: the 100-fight test of the old model with the most likely action, as a firm
+  baseline (23 of 26 leaves 70 to 96%). The model file stays
+  (`models/ppo-from-clone-2/last.zip`), so it can be run at any time.
+
 ## Next step, in order
 
-1. Wait for the user's choice, asked on Discord at 22:53 on 2026-12-05: another training
-   session, a most-likely test of the newest model, or both. Nothing was started. The
-   user asked whether 88% can become 97%; told: probably, since in 2 of the 3 lost test
-   fights the player died with all 9 gourds unused and in the third with 6 left, but
-   telling 97% from 90% takes about 100 test fights. The user's condition for changing
-   the reward was "a successful record majority of the time", then "optimize for speed";
-   nothing is written for the speed reward yet.
+0. When the session of 2026-12-06 ends (about 12:46, or earlier on a night-stop of the known
+   kind): `python.exe tools/summarise_run.py models/ppo-death-1`, victories per block
+   against the old run's 63 to 70 per 100, then a test with the most likely action
+   (`sekirorl.runner ... --policy model --model models\ppo-death-1\last.zip`), 50 fights or
+   more, and the same for the old model. If the new run is worse, the old model is
+   untouched. If deaths fall but fights get long and passive, lower `--death-penalty`.
+
+1. The user's condition for the speed reward was "a successful record majority of the
+   time", then "optimize for speed"; on 2026-12-06 the user's aim became 95 to 99% first.
+   Nothing is written for the speed reward yet.
 2. The freeze handling has not met a real freeze. To try it: run a few episodes with
    `sekirorl.runner --send --auto-reset` while another process plugs a virtual pad in and
    out every 7 s (a scratch script did this without input on 2026-12-04). Not done during
