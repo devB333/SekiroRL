@@ -6,9 +6,9 @@ Written: 2026-11-27, late evening; last brought up to date 2026-12-06. Status: *
 model of `models/ppo-from-clone-2/`: 139 victories in 191 fights (73%) with drawn actions,
 against 67% in the old run's last 400 fights; the difference is within what chance gives.
 **With its most likely action that model then won 48 of 50 fights (96%; 17:00 to 18:53,
-game PID 8276)**, against 23 of 26 for the old model the day before. Nothing is running;
-the game was left open. The user asked on Discord about more training toward 97 to 99% and
-about the third phase; answered, no choice made yet. See the section of 2026-12-06 at the
+game PID 8276)**, against 23 of 26 for the old model the day before. A 6-hour session of the
+same run started at 19:13 (ends about 01:15). The user asked on Discord about more training toward 97 to 99% and
+about the third phase; answered; the user chose more training of phases 1 and 2 first. See the section of 2026-12-06 at the
 end. Before it:** **PPO
 from the copy of the user's play (`models/ppo-from-clone-2/`) trained 1,796,521
 steps in 2,008 fights. Drawing its actions, as training does, it wins about 67% (last 400
@@ -631,6 +631,21 @@ action) and answered:
 - Not done: the 100-fight test of the old model with the most likely action, as a firm
   baseline (23 of 26 leaves 70 to 96%). The model file stays
   (`models/ppo-from-clone-2/last.zip`), so it can be run at any time.
+
+**Second session of `ppo-death-1` (the user on Discord, 19:13: "ok lets just try to get the
+first 2 fights to near complete wins. Start a 6hr training session").** Before that the
+user asked how long the third phase would take to reach the same reliability; told about 2
+to 3 weeks as a rough guess (a few days to build, then 5 to 10 nights: an estimated 10 to
+20 hours of phase 3 fighting at about 15 minutes of it per hour of running). The third
+phase is put off by the user's message above.
+
+- Started 2026-12-06 19:13, game PID 8276, 6 hours (ends about 01:15), hidden window, log
+  `models/ppo-death-1/session-20261206-1913.log`: `python -u -m sekirorl.train --pid 8276
+  --hours 6 --resume models\ppo-death-1\last.zip --fine-tune --name ppo-death-1`.
+  `backup-20261206-1913.zip` is the model before it (the one that won 48 of 50).
+- First fight a victory. Its row says boss HP left 1.0; that is the bar read after the
+  refill, as in 66 of the 643 victories of the old run, not something new.
+- Result: not yet.
 
 ## Next step, in order
 
