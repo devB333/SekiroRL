@@ -8,7 +8,9 @@ against 67% in the old run's last 400 fights; the difference is within what chan
 **With its most likely action that model then won 48 of 50 fights (96%; 17:00 to 18:53,
 game PID 8276)**, against 23 of 26 for the old model the day before. A 6-hour session of the
 same run started at 19:13, was stopped at 19:55 by another window in front, and went on
-at 19:58 (ends about 01:16). The user asked on Discord about more training toward 97 to 99% and
+at 19:58 and was stopped at 22:49 by another window in front (68 fights, 57 victories).
+**A 7-hour session of the same run started on 2026-12-07 at 12:58 (game PID 21100, ends
+about 19:59); see the section of 2026-12-07.** The user asked on Discord about more training toward 97 to 99% and
 about the third phase; answered; the user chose more training of phases 1 and 2 first. See the section of 2026-12-06 at the
 end. Before it:** **PPO
 from the copy of the user's play (`models/ppo-from-clone-2/`) trained 1,796,521
@@ -658,6 +660,29 @@ phase is put off by the user's message above.
 - **Started again at 19:58 on the user's word in the terminal ("resume")**, 5.3 hours (ends
   about 01:16), log `models/ppo-death-1/session-20261206-1958.log`. The window was in front
   at once; first fight a victory at 20:01.
+- **Result: stopped at 22:49:25 after 2 h 51 min**, "game window not in foreground while
+  trying to choose Die" (the reset after fight 68, a victory). 68 fights, 57 victories
+  (84%; 26 of the first 34, 31 of the last 34), 11 deaths, 0 invalid steps, 67,353 steps,
+  2,071,710 in total. Resets 53.9 s at the median, 55.2 s at most, none retried.
+  Who took the front is not known. The System log has the WSL virtual switch starting at
+  22:50:35, a minute after the stop, which fits someone opening a terminal at the PC; that
+  is the agent's reading, not something seen.
+- The run so far, drawn actions: 277 fights, 208 victories. By session: 139 of 191 (73%),
+  11 of 17, 57 of 68 (84%).
+
+## Third session of `ppo-death-1` (2026-12-07)
+
+The user in the terminal, 12:58: "start training for 7hrs".
+
+- The user had started Sekiro at 12:56 (PID 21100). Checked before the start: no physical
+  controller in any slot (`sekirorl.demos pads`), the save loaded (player HP 960 of 960),
+  the game window in front, no VPN client and no other trainer running.
+- Started 12:58, 7 hours (ends about 19:59), hidden window, log
+  `models/ppo-death-1/session-20261207-1258.log`: `python -u -m sekirorl.train --pid 21100
+  --hours 7 --resume models\ppo-death-1\last.zip --fine-tune --name ppo-death-1`.
+  `backup-20261207-1258.zip` is the model before it (2,071,710 steps).
+- First fight a victory at 13:00 (835 steps, reset 24.8 s, 0 invalid): the game listens to
+  the virtual pad in this game session.
 - Result: not yet.
 
 ## Next step, in order
