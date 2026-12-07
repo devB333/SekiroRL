@@ -7,7 +7,8 @@ model of `models/ppo-from-clone-2/`: 139 victories in 191 fights (73%) with draw
 against 67% in the old run's last 400 fights; the difference is within what chance gives.
 **With its most likely action that model then won 48 of 50 fights (96%; 17:00 to 18:53,
 game PID 8276)**, against 23 of 26 for the old model the day before. A 6-hour session of the
-same run started at 19:13 (ends about 01:15). The user asked on Discord about more training toward 97 to 99% and
+same run started at 19:13, was stopped at 19:55 by another window in front, and went on
+at 19:58 (ends about 01:16). The user asked on Discord about more training toward 97 to 99% and
 about the third phase; answered; the user chose more training of phases 1 and 2 first. See the section of 2026-12-06 at the
 end. Before it:** **PPO
 from the copy of the user's play (`models/ppo-from-clone-2/`) trained 1,796,521
@@ -645,6 +646,18 @@ phase is put off by the user's message above.
   `backup-20261206-1913.zip` is the model before it (the one that won 48 of 50).
 - First fight a victory. Its row says boss HP left 1.0; that is the bar read after the
   refill, as in 66 of the 643 victories of the old run, not something new.
+- **Stopped at 19:55 after 42 minutes**: "game window not in foreground while trying to
+  pick the rematch in the idol menu". 17 fights, 11 victories (3 of the first 8, 8 of the
+  last 9), 0 invalid steps, 2,004,358 steps in total. The window in front afterwards was
+  Windows Terminal ("Windows PowerShell"), `TextInputHost` had started at 19:55:18, and the
+  keyboard or mouse was in use at 19:56: someone was at the PC. This is not the unexplained
+  night stop.
+- Started again at 19:56 for 5.3 hours with a Discord note to click the game: the window
+  came in front, then lost it within seconds ("... while trying to walk back to the respawn
+  point: the sit press was not taken"); no fight, no step.
+- **Started again at 19:58 on the user's word in the terminal ("resume")**, 5.3 hours (ends
+  about 01:16), log `models/ppo-death-1/session-20261206-1958.log`. The window was in front
+  at once; first fight a victory at 20:01.
 - Result: not yet.
 
 ## Next step, in order
